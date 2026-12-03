@@ -8,7 +8,7 @@
  <label hidden>세부전공 분야<select data-key="track"></select></label><label>개설 학기<select data-key="term"></select></label><label>수강 학년<select data-key="year"></select></label>
  <label>이수·수업 구분<select data-key="category"></select></label><label>평가<select data-key="rating"><option value="">전체 강좌</option><option value="rated">평가 지표 있음</option><option value="high">5점 평가 중 4점 이상</option></select></label>
  <div class="catalog-actions"><button type="button" data-action="clear">필터 초기화</button></div></div></details>
- <p class="catalog-words" role="status"></p><p class="catalog-count" aria-live="polite"></p><div class="catalog-cards"></div><button data-action="scan" hidden>다음 강좌 평가 확인</button><button data-action="more" hidden>더 보기</button><button data-action="retry" hidden>학교 강좌 다시 찾기</button>`;
+ <details class="public-courses" hidden><summary>이 학교의 KOCW 공개강의</summary><div></div></details><p class="catalog-words" role="status"></p><p class="catalog-count" aria-live="polite"></p><div class="catalog-cards"></div><button data-action="scan" hidden>다음 강좌 평가 확인</button><button data-action="more" hidden>더 보기</button><button data-action="retry" hidden>학교 강좌 다시 찾기</button>`;
  document.querySelector('#browseHost').append(panel);
  const find=s=>panel.querySelector(s), controls=find('.catalog-controls'),list=find('.catalog-cards'),status=find('.catalog-status'),message=find('.catalog-words'),count=find('.catalog-count');
  const f=Object.fromEntries([...panel.querySelectorAll('[data-key]')].map(n=>[n.dataset.key,n]));
@@ -149,6 +149,21 @@
   school=next;const n=++epoch;reset();rows=[];ratings=new Map();details=new Map();panel.hidden=!school;controls.hidden=true;find('.filter-drawer').hidden=true;find('.filter-drawer').open=false;find('.catalog-search').hidden=true;list.replaceChildren();count.textContent='';btn('retry').hidden=btn('more').hidden=true;
 
   if(!school)return;
+  const publicCourses=find('.public-courses'),publicBody=publicCourses.querySelector('div');
+  publicBody.replaceChildren();publicCourses.open=false;publicCourses.hidden=next.id==='GMU';
+  publicCourses.ontoggle=async()=>{
+   if(!publicCourses.open||publicBody.childElementCount)return;
+   node(publicBody,'p','KOCW에서 강의를 확인하고 있어요…');
+   try{
+    const items=await api('public-lectures',{school:next.id});
+    if(n!==epoch)return;publicBody.replaceChildren();
+    node(publicBody,'p',items.length?'공개강의 이용자의 평가입니다. 해당 학기 개설 분반과 평가 대상이 다를 수 있습니다.':'이 학교 이름으로 확인된 공개강의가 없습니다.');
+    for(const item of items){
+     const line=node(publicBody,'p','');link(line,item.title,item.url);
+     const rating=item.reviews?.[0];line.append(' · '+item.instructor+(item.term?' · '+item.term:'')+(rating?' · '+rating.score+'/'+rating.max+' ('+rating.count+'건)':' · 평점 미공개'));
+    }
+   }catch{if(n===epoch)publicBody.textContent='KOCW 조회 실패 · 닫았다 다시 열어 주세요.'}
+  };
   status.textContent=school.name+' 개설 자료를 찾고 있어요…';
   try{const result=await api('browse-courses',{school:school.id,korea:school.korea,refresh:force});
    if(n!==epoch)return;rows=result.rows;status.textContent=[school.name,result.scope,result.at&&'자료 기준 '+result.at.slice(0,10)].filter(Boolean).join(' · ');
