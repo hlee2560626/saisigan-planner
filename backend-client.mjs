@@ -6,7 +6,7 @@ export async function backend(route,input={}){
  if(auth&&sessionStorage.getItem('campus-session'))headers.Authorization='Bearer '+sessionStorage.getItem('campus-session');
  if(method==='POST')headers['Content-Type']='application/json';
  if(!auth){
-  for(const key of ['school','major','cohort','title','instructor','code','section','term','id'])if(input[key]!=null)url.searchParams.set(key,input[key]);
+  for(const key of ['school','major','cohort','route','title','instructor','code','section','term','id'])if(input[key]!=null)url.searchParams.set(key,input[key]);
   for(const name of input.names??[])url.searchParams.append('name',name);
  }
  const r=await fetch(url,{method,headers,body:method==='POST'?JSON.stringify(input):undefined,signal:AbortSignal.timeout(20000)}),data=await r.json();

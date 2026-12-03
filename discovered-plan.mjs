@@ -261,6 +261,6 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
  return {school:'DISCOVERY',schoolName:profile.school,major:profile.major,cohort:profile.cohort,source:'학교 공식 홈페이지 자동 조회',at:now.toISOString(),checks:[note,data.note,...(data.termLimits??[]).map(r=>'최종학기 최소 '+r.final+'학점 · 직전학기 최소 '+r.previous+'학점'),'학기당 계획 상한 정규 18학점·계절 6학점','필수과목·선수과목·인증·등록학기 등 전체 규정 확인 전에는 졸업일 미확정'],unclear:[...new Set(flags)],sources,discovery:{ruleCount:starting.length,sectionCount:candidates.length,offerings:Object.fromEntries(offerings),notices:data.notices??[],samples:[...candidates].sort((a,b)=>b.year-a.year||b.seasonKey-a.seasonKey).slice(0,20),proof:starting.map(r=>r.evidence),note},paths:{ideal:{...base,terms,missing,end:null,graduation:starting.some(r=>r.name==='총학점')&&starting.some(r=>r.name==='전공'||r.name.startsWith('전공필수'))&&!missing.length&&!flags.length?(terms.at(-1)?.label??'현재')+' · 확인 요건 충족 예상':'졸업 시점 미확정'},open:{...base,terms:[],missing:starting.filter(r=>r.missing),end:null,graduation:'잔여석 미확인'}},delta:null};
 }
 export async function discoverPlan(text,selected,cohort,historyRoute){
- const profile=identifyCampus(text,selected,cohort);if(historyRoute)profile.historyRoute=historyRoute;history(text);
+ const profile=identifyCampus(text,selected,cohort);if(historyRoute)profile.historyRoute=historyRoute;else if(/(?:복수|부|다중|교직)전공\s*[:：]\s*(?!없음|해당없음|미선택)[가-힣]{2,}/.test(text))profile.historyRoute='다전공';history(text);
  return makeDiscoveryPlan(profile,await lookup(profile),text);
 }
