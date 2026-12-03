@@ -6,7 +6,7 @@ async function transcript(file){
  if(!/\.pdf$/i.test(file.name))throw Error('PDF 또는 TXT 파일을 선택해 주세요.');
  const pdf=await import('./pdf.min.mjs');pdf.GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.mjs',import.meta.url).href;
  const doc=await pdf.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true}).promise;
- try{const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i),content=await page.getTextContent();pages.push(content.items.map(item=>(item.str??'')+(item.hasEOL?'\n':' ')).join(''))}return pages.join('\n')}finally{await doc.destroy()}
+ try{const pages=[];for(let i=1;i<=doc.numPages;i++){const page=await doc.getPage(i),content=await page.getTextContent();pages.push(content.items.map(item=>(item.str??'')+(item.hasEOL?'\n':'')).join(''))}return pages.join('\n')}finally{await doc.destroy()}
 }
 const schools=[
  [/한국과학기술원|KAIST|카이스트/i,'KAIST','kaist.mjs','analyzeKaist'],
