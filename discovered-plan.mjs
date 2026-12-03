@@ -29,7 +29,7 @@ export function identifyCampus(text,selected,cohort){
  const college=text.match(/(?:단과대학|소속학부|학부)\s*[:：]\s*([가-힣A-Za-z·]{2,25}(?:대학|학부))/)?.[1]??header.match(/(?:^|\s)([가-힣A-Za-z·]{2,20}(?:대학|학부))\s+[가-힣A-Za-z·]{2,30}(?:학과|전공)(?:\s|$)/)?.[1]??null;
  return {school:school.base||school.name,domain:domains[0],major:hits[0],cohort,college};
 }
-export async function collect(){throw Error('공개판에 이 대학의 공식 자료 실시간 검색 서버가 연결되지 않았습니다.')}
+import {collect} from './saved-materials.mjs';export {collect};
 const ruleSchema={type:'object',properties:{rules:{type:'array',items:{type:'object',properties:{source:{type:'integer'},group:{enum:['총학점','전공','교양','전공필수','교양필수']},credits:{type:'integer'},evidence:{type:'string'},scope:{type:'string'}},required:['source','group','credits','evidence','scope']}}},required:['rules']};
 function appliesToYear(scope,cohort){
  const years=[...scope.matchAll(/(20\d{2})\s*(?:학년도|학번|년)?\s*(?:[~∼–-]\s*(20\d{2})|\s*(이후|부터|이전|까지))?/g)];
