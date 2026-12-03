@@ -1,0 +1,23 @@
+#courseBrowser .catalog-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.7rem 1rem}
+#courseBrowser [hidden]{display:none}
+#courseBrowser label{display:grid;gap:.25rem;margin:0;font-size:.9rem}
+#courseBrowser select,#courseBrowser input{width:100%;min-width:0;box-sizing:border-box}
+#courseBrowser .catalog-wide{grid-column:1/-1}
+.catalog-actions{display:flex;flex-wrap:wrap;gap:.5rem;grid-column:1/-1}
+.catalog-cards details{border-top:1px solid #dedad3;padding:.7rem 0}
+.catalog-cards summary{cursor:pointer}
+.catalog-cards summary span,.catalog-cards summary small{display:block;margin:.2rem 0 0 1rem}
+.catalog-cards details>div{padding:.5rem .9rem}
+.catalog-cards a{display:inline-block;margin:.25rem .85rem .25rem 0}
+.catalog-cards h4{margin-bottom:.25rem}
+#courseBrowser p:empty{display:none}
+.public-lecture-ratings{margin:1rem 0;padding:.8rem 1rem;border:1px solid #dedad3;border-radius:1rem}
+.public-lecture-ratings h3{margin:0 0 .3rem}
+.public-lecture-ratings p{margin:.4rem 0}
+.public-lecture-ratings p small{display:block}
+#historyEditor [hidden],#historyUpload[hidden],#historyEditor[hidden]{display:none}
+#historyEditor fieldset{border:1px solid #d4d1c8;border-radius:.8rem;margin:.8rem 0;padding:.8rem;min-width:0}
+#historyEditor pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto}
+#historyModes{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+#historyModes input,#historyEditor input[type=checkbox]{width:auto}
+#historyBasis{border-left:3px solid #667f71;padding:.7rem}

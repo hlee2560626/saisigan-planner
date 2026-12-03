@@ -1,0 +1,54 @@
+import {readTranscriptText} from './transcript.mjs';
+import {analyzeKaist} from './kaist.mjs';
+import {knouPlan} from './knou-plan.mjs';
+import {koreaTech} from './domestic-plan.mjs';
+import {cauPlan} from './cau-plan.mjs';
+import {hanseoPlan} from './hanseo-plan.mjs';
+import {discoverPlan} from './discovered-plan.mjs';
+const schools={HANSEO:/한서\s*대학교|Hanseo University/i,CAU:/중앙\s*대학교|Chung[ -]?Ang University/i,KNOU:/한국\s*방송\s*통신\s*대|Korea National Open University|\bKNOU\b/i,KAIST:/한국\s*과학\s*기술원|카이스트|\bKAIST\b|Korea Advanced Institute of Science/i,KOREATECH:/한국\s*기술\s*교육\s*대|코리아텍|\bKOREATECH\b|Korea University of Technology and Education/i,GMU:/조지\s*메이슨|George Mason University|\bGMU\b/i};
+export async function universityPlan(input,programs){
+ const text=(await readTranscriptText(input)).normalize('NFKC');
+ if(!input.reviewedHistory&&/(?:[23]\s*학년\s*편입|편입(?:학년|학|생)|(?:입학구분|학적변동)\s*[:：]\s*(?:편입|전과)|전과\s*(?:전공|일자|학과|승인|전\s*학과|후\s*학과)|전적대(?:학)?\s*[:：]|^\s*전과\s*$|^\s*이전\s*(?:전공|학과)\s*[:：])/m.test(text)){
+  return {historyReview:true,text};
+ }
+ const matches=Object.keys(schools).filter(k=>schools[k].test(text));
+ const hint=schools[input.school]?input.school:null;
+ if(!input.reviewedHistory&&matches.length>1)return {historyReview:true,text};
+ if(matches.length>1||hint&&matches.length&&hint!==matches[0])throw Error('성적표의 학교와 선택한 학교를 확인해 주세요.');
+ const school=matches[0]??hint;
+ const cohort=Number(text.match(/(?:학\s*번|입학\s*[연년]도|Student\s*(?:ID|No\.?)|Admission Year)\s*[:：#]?\s*(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
+ const route=['편입','전과','편입·전과'].includes(input.historyRoute)?input.historyRoute:null;
+ if(route&&school&&!['KNOU','GMU'].includes(school)){
+  try{
+   const specialized=await discoverPlan(text,null,cohort,route);
+   if(specialized.discovery.ruleCount&&specialized.discovery.sectionCount)return specialized;
+  }catch{/* The declared course equivalencies still feed the provisional department plan. */}
+ }
+ if(!school||input.school&&input.school!=='auto'&&!schools[input.school])return discoverPlan(text,input.school,cohort,route);
+ try{
+ if(school==='HANSEO')return hanseoPlan(text,cohort);
+ if(school==='CAU')return cauPlan(text,cohort);
+ if(school==='KOREATECH'||school==='KNOU'){
+  const calculate=school==='KNOU'?knouPlan:koreaTech;
+  const report=calculate(text,cohort);
+  const variants={reviews:report.paths};
+  for(const interest of ['analyst','ml','engineer','science']){
+   variants[interest]=calculate(text,cohort,{priority:'career',interest}).paths;
+  }
+  return {school,...report,variants};
+ }
+ if(school==='KAIST'){
+  if(!/전산학부|School of Computing|Computer Science|바이오\s*및\s*뇌공학|bio\s*(?:and|&)\s*brain/i.test(text)||!cohort)throw Error('한국과학기술원은 바이오및뇌공학과 또는 전산학부와 2023학번 이후 입학 정보가 표시된 성적표를 지원합니다.');
+  return {school,...await analyzeKaist(input,text)};
+ }
+ }catch(error){
+  if(!/지원|단일 심화 과정|주전공과 신입학|2023~2026학번|2023학번|2015~2026학번/.test(error.message))throw error;
+  return discoverPlan(text,null,cohort,route);
+ }
+ const lines=text.split(/\r?\n/).filter(l=>/major|program|degree|전공|학과|Computational and Data Sciences/i.test(l)&&!/minor|부전공/i.test(l));
+ const candidates=programs.filter(p=>lines.some(l=>l.toLowerCase().includes(p.name.split(',')[0].toLowerCase())));
+ const program=candidates.length===1?candidates[0]:candidates.find(p=>lines.some(l=>l.toLowerCase().includes(p.name.toLowerCase())));
+ const year=Number(text.match(/(?:catalog\s*(?:term|year)?|적용\s*요람)\s*[:：]?\s*(?:Fall\s*|Spring\s*)?(20\d{2})/i)?.[1])||null;
+ if(year&&year!==2023)throw Error('조지메이슨대학교 계획기는 2023–24학년도 요람을 지원합니다. 성적표에 다른 요람 연도가 표시되어 있습니다.');
+ return {school,program:program?.id??null,year};
+}

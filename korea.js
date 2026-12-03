@@ -1,0 +1,214 @@
+const el=id=>document.getElementById(id);
+function add(host,tag,text,cls=''){const n=document.createElement(tag);n.textContent=text;n.className=cls;host.append(n);return n}
+const clock=s=>s.slice(0,2)+':'+s.slice(2);
+const times=r=>r.meetings.map(m=>m.days.map(d=>weekdays[d]).join('·')+' '+clock(m.start)+'–'+clock(m.end)).join(', ');
+async function post(path,data){
+ let response;try{response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}catch{const error=new Error('분석 서버와 연결이 끊겼습니다.');error.network=true;throw error}
+ let result;try{result=await response.json()}catch{const error=new Error('서버 응답을 읽을 수 없습니다. 잠시 후 다시 시도하세요.');error.retry=true;throw error}
+ if(!response.ok){const error=new Error(result.error??'서버 요청에 실패했습니다.');error.retry=response.status>=500;throw error}return result;
+}
+const options=document.querySelector('plan-options');
+const termDifference=paths=>paths.open.end===null||paths.ideal.end===null?null:paths.open.end-paths.ideal.end;
+let report=null,version=0;
+function selectDomesticPaths(result){
+ const pref=options.value;
+ result.paths=result.variants[pref.priority==='career'?pref.interest:'reviews']??result.variants.reviews;
+ result.delta=termDifference(result.paths);
+ delete result.explanation;
+}
+options.addEventListener('planchange',async()=>{
+ const preference=options.value;
+ const frame=el('gmuFrame').querySelector('iframe');
+ if(frame?.contentWindow.applyPlanOptions){frame.contentDocument.querySelector('plan-options').value=preference;frame.contentWindow.applyPlanOptions(preference);return}
+ if(!report){if(window.historyDraft||el('kaistFile').files.length)calculate();return}
+ if(report.scenario){
+  const active=report,ui=await import('./scenario-ui.js');if(report!==active)return;
+  report.paths=ui.recommendedPaths(report.scenario,options.value);report.delta=termDifference(report.paths);delete report.explanation;
+ }else if(report.variants)selectDomesticPaths(report);
+ render();
+});
+
+
+async function calculate(){
+ el('scenarioHost').planSubscription?.abort();
+ const editing=document.querySelector('[name=historyMode]:checked')?.value==='edit';
+ const file=editing?window.historyDraft?.file:el('kaistFile').files[0],request=++version;report=null;el('report').hidden=true;
+ el('retryPlan').hidden=true;el('fileName').hidden=!file;el('fileName').textContent=file?.name??'선택한 파일 없음';el('gmuFrame').replaceChildren();panels(currentSchool);if(!file)return;
+ el('status').textContent='성적표의 학교·학번을 확인하고 있습니다. 신규 과정은 공식 졸업요건과 개설표를 검색하므로 몇 분 걸릴 수 있습니다…';
+ try{
+  if(file.size>8*1024*1024)throw Error('8 MB 이하 파일을 선택하세요.');
+  const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
+  const result=await post('university-plan',{school:currentSchool,content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
+  if(request!==version)return;
+  if(result.historyReview){window.dispatchEvent(new CustomEvent('edit-history-upload',{detail:result}));return}
+  panels(result.school);
+  if(typeof branch!=='undefined'&&branch){
+   if(result.school==='GMU'&&branch.program&&result.program&&branch.program!==result.program)throw Error('선택한 학과와 성적표 전공이 다릅니다. 학과 선택을 확인하세요.');
+   if(result.school==='GMU'&&!result.program)result.program=branch.program;
+   if(result.major&&!(result.school==='CAU'&&['경영학부','경영학부(경영학전공)'].includes(branch.major))&&result.major.replace(/[·\s]/g,'')!==branch.major.replace(/[·\s]/g,''))throw Error('선택한 학과와 성적표의 '+result.major+' 표기가 다릅니다. 학과 선택을 확인하세요.');
+  }
+  if(result.school==='GMU'){const frame=document.createElement('iframe');frame.title='조지메이슨대학교 수강 계획';frame.onload=async()=>{try{const win=frame.contentWindow;if(branch?.school[3]==='GMU')win.document.getElementById('region').value=branch.school[0]==='한국 대학'?'Mason Korea':'Fairfax';win.document.querySelector('plan-options').value=options.value;win.applyPlanOptions(options.value);await win.receiveTranscript(file,result.program)}catch{if(request===version)el('status').textContent='조지메이슨대학교 계획기를 불러올 수 없습니다.'}};frame.src='./gmu-demo.html';el('gmuFrame').append(frame);options.hidden=true;el('status').textContent='조지메이슨대학교 · '+(result.year?'2023–24학년도 요람':'2023–24학년도 요람 적용 가정');return}
+  const host=el('scenarioHost');host.replaceChildren();
+  if(result.scenario){const ui=await import('./scenario-ui.js');if(request!==version)return;ui.mountScenario(host,result.scenario);result.paths=ui.recommendedPaths(result.scenario,options.value);result.delta=termDifference(result.paths)}
+  configureCau(result.school==='CAU');
+  if(result.school==='CAU'&&!branch)options.value={seat:'ideal',priority:'career',interest:'marketing'};
+  if(result.school==='DISCOVERY'||result.school==='HANSEO'&&!branch)options.value={...options.value,seat:'ideal'};
+  if(result.variants)selectDomesticPaths(result);
+  report=result;selectView('scheduleView');el('report').hidden=false;el('status').textContent=(result.school==='KAIST'?'한국과학기술원 · '+result.major:(result.schoolName??(result.school==='HANSEO'?'한서대학교':result.school==='CAU'?'중앙대학교 서울':result.school==='KNOU'?'한국방송통신대학교':'한국기술교육대학교'))+' · '+result.major)+' · '+result.cohort+'학번';render();
+ }catch(e){if(request===version){el('status').textContent=e.network?'분석 서버와 연결이 끊겼습니다. 선택한 파일은 유지됩니다.':e.message;el('retryPlan').hidden=!(e.network||e.retry)}}
+
+}
+function render(){
+ if(!report)return;
+ el('kaistSeats').value=options.value.seat;
+ const path=report.paths[el('kaistSeats').value],c=el('compare');c.replaceChildren();
+ for(const [key,title] of [['ideal','좌석 무관'],['open','잔여석 확인']]){
+  const card=add(c,'div','');add(card,'small',title);add(card,'b',(window.historyDraft?.conditional?'조건부 · ':'')+report.paths[key].graduation);
+ }
+ el('delta').textContent=report.delta===null?'미배치 또는 미확인 요건이 있어 학기 차이 산정 보류':report.delta===0?'두 계획의 예상 졸업 학기가 같습니다.':'잔여석 기준으로 '+Math.abs(report.delta)+'학기 '+(report.delta>0?'늦어집니다.':'앞당겨집니다.');
+ if(!report.scenario&&options.value.priority==='reviews')el('delta').textContent+=' 이 학교는 확인된 교수평가·난이도 자료가 없어 졸업요건으로 추천합니다.';
+ const route=path.track.route==='discovery'?'공식 자료 자동 검색':path.track.route==='hanseo'?'신입학 단일전공':path.track.route==='cau'?'경영학 단일 심화':['koreatech','knou'].includes(path.track.route)?'단일전공':['advanced','csAdvanced'].includes(path.track.route)?'심화전공':path.track.route==='csMinor'?'전산학부 부전공':'미지원 이수 경로';
+ el('notes').textContent=[window.historyDraft?.conditional?'편입·전과 인정 결과와 적용 교육과정을 기준으로 재확인이 필요한 계획':'',route+(path.track.assumption?' 가정 · 성적표에 이수 경로 미표기':''),!report.major||!report.cohort?'학과 또는 학번 미확인 · 표시된 지원 기준 가정':'',path.estimatedTotal?'누적 취득학점 미표기 · 판독된 학점 합계 사용':'','모든 배치 과목 통과 가정',...report.checks,report.source??(report.live?'개설 분반 조회':'개설 분반 저장본'),report.at.slice(0,10)].filter(Boolean).join(' · ');
+ if(report.school==='CAU'){
+  el('notes').append(' · ');const rules=add(el('notes'),'a',report.cohort+'학번 교양 기준');rules.href='https://ge.cau.ac.kr/upload/aa.pdf';rules.target='_blank';rules.rel='noopener';
+  if(report.cohort===2023){
+   const guide='2023년_경영학부_오리엔테이션_자료.pdf';
+   el('notes').append(' · ');const a=add(el('notes'),'a','2023학번 이수 안내 PDF');
+   a.href='https://biz.cau.ac.kr/_common/file_down.php?'+new URLSearchParams({downType:'BBS',uploadFileName:'1691732263_'+guide,uploadFileOrgName:guide.replaceAll('_',' ')});a.target='_blank';a.rel='noopener';
+  }
+  for(const [title,link] of [['이수 기준','sub02/sub02_01.php'],['경영학부 졸업 안내','sub02/sub02_03.php'],['마케팅 과목 설명','sub02/sub02_02.php#cont3'],['동계 시간표','sub06/sub06_01_view.php?bbsIdx=7553'],['봄 분반 출처','sub06/sub06_01_view.php?bbsIdx=7415'],['가을 분반 출처','sub06/sub06_01_view.php?bbsIdx=7534']]){
+   el('notes').append(' · ');const a=add(el('notes'),'a',title);a.href='https://biz.cau.ac.kr/2016/'+link;a.target='_blank';a.rel='noopener';
+  }
+ }
+ for(const [title,url] of report.sources??[]){el('notes').append(' · ');const a=add(el('notes'),'a',title);a.href=url;a.target='_blank';a.rel='noopener'}
+ const host=el('terms');host.replaceChildren();
+ el('auditView').querySelector('.official-proof')?.remove();
+ if(report.discovery){
+  const d=report.discovery;
+  add(host,'p','공식 문서에서 확인한 졸업요건 '+d.ruleCount+'개 · 시간과 분반을 확인한 강좌 '+d.sectionCount+'개');
+  if(d.notices?.length){
+   const group=add(host,'details','');add(group,'summary','분반 시간 변경 공지 · 학점 대조 필요');
+   for(const r of d.notices){const a=add(group,'a',r.year+'년 '+r.season+' · '+r.title+' ('+r.section+') '+r.when);a.href=r.url;a.target='_blank';a.rel='noopener';add(group,'br','');}
+  }
+  if(d.sectionCount&&d.offerings)add(host,'small',Object.entries(d.offerings).map(([term,count])=>term+' '+count+'개 분반').join(' · '));
+  if(!path.terms.length)add(host,'p',options.value.seat==='open'?'공개 잔여석을 확인할 수 없습니다. 다음 학기 미리 짜기에서 공개 분반을 확인하세요.':d.note);
+  const proof=add(el('auditView'),'details','','official-proof');
+  add(proof,'summary','공식 원문과 쪽수 확인');
+  for(const r of path.starting){const a=add(proof,'a',r.evidence);a.href=r.url;a.target='_blank';a.rel='noopener';}
+  if(!d.ruleCount||!d.sectionCount){const retry=add(host,'button','공식 자료 다시 검색');retry.type='button';retry.onclick=calculate;}
+  if(!path.terms.length&&d.samples?.length){const preview=add(host,'details','');add(preview,'summary','확인된 개설 분반 보기');for(const r of d.samples)add(preview,'p',r.year+' '+r.season+' · '+r.title+' '+r.section+'분반 · '+r.when)}
+ }
+ if(['HANSEO','CAU'].includes(report.school)&&options.value.seat==='open')add(host,'p','학교 공개 시간표에는 잔여석이 없습니다. 위에서 ‘다음 학기 미리 짜기’를 선택하면 분반과 수업 시간을 볼 수 있습니다.');
+ for(const [i,t] of path.terms.entries()){
+  const panel=add(host,'details','');panel.open=i===0;
+  add(panel,'summary',t.label+' · '+t.load+'학점 · '+(t.future?(t.rows[0]?.year?t.rows[0].year+'년 같은 학기 개설 이력 기반 예상':'개설 이력 기반 예상'):'학교 공지 분반'));
+  if(report.school==='DISCOVERY'){
+   const periods=t.rows.filter(r=>r.slots.some(s=>s[1]==='period'));
+   const timed=t.rows.filter(r=>r.meetings.length);
+   if(timed.length)renderTimetable(add(panel,'div',''),timed,'주간 시간표');
+   if(periods.length){
+    const table=add(panel,'table','','period-grid');add(table,'caption','교시별 시간표');
+    const labels='월화수목금토일',days=[...new Set(periods.flatMap(r=>r.slots.filter(s=>s[1]==='period').map(s=>s[0])))].sort();
+    const header=add(table,'tr','');add(header,'th','교시');for(const day of days)add(header,'th',labels[day]);
+    const occupied=new Map();
+    for(const r of periods)for(const [day,kind,start,end] of r.slots)if(kind==='period')for(let i=start;i<end;i++){
+     if(!occupied.has(i))occupied.set(i,new Map());occupied.get(i).set(day,r.title);
+    }
+    for(const [period,courses] of [...occupied].sort((a,b)=>a[0]-b[0])){const tr=add(table,'tr','');add(tr,'th',period%1===0.5?Math.floor(period)+'B':periods.some(r=>r.slots.some(s=>s[2]===period&&s[3]-s[2]===0.5))?period+'A':String(period));for(const d of days)add(tr,'td',courses.get(d)??'');}
+   }
+  }else if(report.school!=='KNOU')renderTimetable(add(panel,'div',''),t.rows,'주간 시간표');
+  if(report.school==='KNOU'){
+   const references=t.rows.filter(r=>r.reference);
+   if(references.length){
+    const detail=add(panel,'details','');add(detail,'summary','실제 출석 분반 이력 ('+references.length+'개)');
+    for(const date of [...new Set(references.map(r=>r.reference.date))].sort()){
+     const historical=references.filter(r=>r.reference.date===date).map(r=>({...r,section:'출석수업',campus:r.reference.room,instructor:r.reference.instructor,meetings:[{days:[(new Date(date+'T12:00:00Z').getUTCDay()+6)%7],start:r.reference.start,end:r.reference.end}]}));
+     renderTimetable(add(detail,'div',''),historical,date+' 실제 출석 시간표');
+     for(const r of historical)add(detail,'small',r.title+' · '+clock(r.reference.start)+'–'+clock(r.reference.end)+' · '+r.instructor+' · '+r.campus);
+    }
+   }
+  }
+  if(!t.rows.length)add(panel,'p',options.value.seat==='open'?'확인된 잔여석으로 배치할 분반이 없습니다. 다음 학기 미리 짜기에서 좌석 무관 계획을 볼 수 있습니다.':'이 조건에서 배치할 수 있는 분반이 없습니다.');
+  for(const r of t.rows){const entry=add(panel,'small',r.code+' '+r.title+(['CAU','HANSEO','DISCOVERY'].includes(report.school)?' · '+r.section+'분반 · '+r.instructor+' · '+(r.method??''):'')+' · '+(r.au?r.au+' AU':r.hours+'학점')+(t.future?'':(report.school==='CAU'?' · ':' · '+r.section+' · ')+(r.seats===null?'좌석 미확인':'잔여 '+r.seats+'석'))+(r.prereqs.length?' · 선수 '+r.prereqs.join(', '):''));
+   const lookup=add(entry,'button','강의 내용·평가');lookup.type='button';
+   lookup.onclick=()=>window.dispatchEvent(new CustomEvent('browse-planned-course',{detail:{school:report.school,schoolName:report.schoolName,title:r.title}}));
+  }
+ }
+ const audit=el('audit');audit.replaceChildren();add(audit,'p','현재 수강 중인 과목은 통과 가정 · '+(path.pending.join(', ')||'없음'));
+ for(const r of path.starting)add(audit,'small',r.name+' · 시작 시점 '+(r.amount??'미확인')+' / '+r.goal+' '+r.unit+(r.amount===null?' · 이수 현황 확인 필요':' · 계획 종료 후 부족 '+(path.missing.find(a=>a.name===r.name)?.missing??0)));
+ if(path.requiredMissing?.length)add(audit,'p','미배치 지정 전공필수 · '+path.requiredMissing.join(', '));
+ if(report.unclear.length)add(audit,'p','판독 보류 · '+report.unclear.join(', '));
+}
+el('retryPlan').onclick=calculate;
+for(const id of ['kaistFile','track'])el(id).onchange=calculate;
+el('kaistSeats').onchange=render;
+function selectView(view){
+ for(const button of el('resultNav').querySelectorAll('button')){
+  const selected=button.dataset.view===view;
+  button.setAttribute('aria-pressed',String(selected));el(button.dataset.view).hidden=!selected;
+ }
+ if(view==='aiView')explain();
+}
+async function explain(){
+ const plan=report;if(!plan||plan.loading)return;
+ el('explainAgain').hidden=true;
+ if(plan.explanation){el('localNote').textContent=plan.explanation;return}
+ plan.loading=true;el('localNote').textContent='Mac에서 두 계획을 비교하고 있습니다…';
+ try{
+  const describe=p=>({졸업예상:p.graduation,미충족:p.missing.map(r=>r.name),첫학기:p.terms[0]?.label});
+  const answer=await post('plan-explanation',{좌석무관:describe(plan.paths.ideal),잔여석기준:describe(plan.paths.open),차이학기:plan.delta});
+  plan.explanation=answer.summary;if(report===plan)el('localNote').textContent=answer.summary;
+ }catch(e){if(report===plan){el('localNote').textContent=e.message;el('explainAgain').hidden=false}}
+ finally{plan.loading=false}
+}
+for(const b of el('resultNav').querySelectorAll('button'))b.onclick=()=>selectView(b.dataset.view);
+el('explainAgain').onclick=explain;
+fetch('/api/config').then(r=>r.json()).then(config=>{
+ if(config.mobile){el('phoneTools').hidden=false;const a=add(el('phoneLink'),'a','같은 Wi-Fi에서 휴대폰 연결');a.href=config.mobile;const img=add(el('phoneLink'),'img','');img.alt='휴대폰 연결 QR';img.src='/api/phone-qr'}
+}).catch(()=>{});
+let currentSchool='auto';const schedules=new Map();
+const supported=['auto','KAIST','KOREATECH','KNOU','GMU','CAU','HANSEO'];
+function panels(school){
+ options.hidden=school==='GMU'&&!!el('gmuFrame').querySelector('iframe');
+ el('kaistOptions').hidden=school!=='KAIST';
+ el('knouSources').hidden=!['auto','KNOU'].includes(school);
+ el('ktSources').hidden=!['auto','KOREATECH'].includes(school);
+ el('kaistSources').hidden=!['auto','KAIST'].includes(school);
+ el('gmuPanel').hidden=school!=='GMU';
+}
+for(const name of ['서울대학교','연세대학교','고려대학교','세종대학교'])add(el('school'),'option',name+' · 직접 입력').value=name;
+add(el('school'),'option','다른 대학 · 직접 입력').value='other';
+el('otherSchoolName').oninput=()=>{currentSchool=el('otherSchoolName').value.trim();drawManual()};
+el('school').onchange=()=>{el('scenarioHost').planSubscription?.abort();currentSchool=el('school').value;version++;report=null;el('report').hidden=true;el('status').textContent='';el('gmuFrame').replaceChildren();panels(currentSchool);el('kaistWorkspace').hidden=!supported.includes(currentSchool);el('generalWorkspace').hidden=supported.includes(currentSchool);el('otherSchoolLabel').hidden=currentSchool!=='other';if(currentSchool==='other')currentSchool=el('otherSchoolName').value.trim();el('generalClass').reset();drawManual();if(supported.includes(currentSchool)&&el('kaistFile').files.length)calculate()};
+panels(currentSchool);
+function drawManual(){
+ const list=el('manualCourses');list.replaceChildren();
+ const rows=schedules.get(currentSchool)??[];
+ renderTimetable(el('manualWeek'),rows,'주간 시간표');
+ for(const row of rows){
+  const line=add(list,'div','','manual-row');
+  add(line,'span',row.code+' · '+times(row));
+  const remove=add(line,'button','삭제');remove.type='button';remove.setAttribute('aria-label',row.code+' '+times(row)+' 삭제');
+  remove.onclick=()=>{schedules.set(currentSchool,rows.filter(r=>r!==row));drawManual()};
+ }
+}
+el('generalClass').onsubmit=e=>{
+ e.preventDefault();
+ const form=e.currentTarget,data=new FormData(form),code=data.get('course').trim(),start=data.get('start'),end=data.get('end');
+ if(!currentSchool){el('otherSchoolName').focus();return}if(!code)return;
+ if(end<=start){form.elements.end.setCustomValidity('종료 시간을 시작 시간 이후로 선택하세요.');form.elements.end.reportValidity();return}
+ const row={manual:true,code,section:'',campus:currentSchool,method:'',meetings:[{days:[Number(data.get('day'))],start:start.replace(':',''),end:end.replace(':','')}]};
+ const rows=schedules.get(currentSchool)??[];rows.push(row);schedules.set(currentSchool,rows);drawManual();form.reset();
+};
+el('generalClass').oninput=e=>e.currentTarget.elements.end.setCustomValidity('');
+
+
+function configureCau(enabled){
+ const select=options.querySelector('select');if(!select)return;
+ const item=select.querySelector('[value=marketing]');
+ if(enabled&&!item)select.add(new Option('마케팅','marketing'));
+ if(!enabled&&item)item.remove();
+ for(const o of select.options)o.hidden=enabled&&o.value!=='marketing';
+ if(enabled)select.value='marketing';
+ options.sync();
+}

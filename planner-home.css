@@ -1,0 +1,56 @@
+.planner-home{--ink:#192f32;--green:#125d58;--line:#d3dfdc;--muted:#495d60;--paper:#f4f7f6;background:var(--paper);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;line-height:1.58}
+.planner-home header,.planner-home .kr-main{max-width:1080px;margin:auto;padding-inline:clamp(16px,4vw,44px)}
+.planner-home header{position:static;background:transparent;border:0;padding-bottom:14px}
+.planner-home .mast{padding:17px 0;border-color:var(--line)}
+.planner-home .mast .brand{color:var(--ink);font:750 22px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-1px}
+.planner-home .brand i{background:#236d67;box-shadow:inset 0 -5px #185452}
+.planner-home .mast a{color:var(--muted);padding:9px 0}
+.home-nav{display:flex;gap:24px;align-items:center;border-bottom:1px solid var(--line)}
+.home-nav a{display:inline-flex;align-items:center;min-height:48px;color:var(--muted);font-weight:620;text-decoration:none;border-bottom:3px solid transparent;padding:0 1px}
+.home-nav a[aria-current]{border-color:var(--green);color:var(--green)}
+.planner-home .term-intro{padding:28px 0 4px}
+.planner-home .term-intro h1{font-size:clamp(29px,4vw,43px);line-height:1.25;letter-spacing:-.055em;margin:0 0 6px}
+.planner-home .term-intro p{color:var(--muted);font-size:15px}
+.planner-home .kr-main{padding-top:8px;padding-bottom:40px}
+.planner-home .kr-main section,#schoolSetup{background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2.8vw,27px);box-shadow:none}
+.planner-home h2{font-size:clamp(20px,2.8vw,25px);letter-spacing:-.045em;color:var(--ink)}
+.planner-home :is(button,input,select){font:inherit}
+.planner-home :is(button,select,input:not([type=checkbox]):not([type=radio])){min-height:44px}
+.planner-home :is(button,a,summary,select,input):focus-visible{outline:3px solid #137b80;outline-offset:3px}
+#schoolSetup{margin:0 0 10px;padding:11px 18px;color:var(--green);font-weight:600}
+#schoolSetup>summary,.preference-fold>summary{padding:3px 0;cursor:pointer}
+#schoolSetup #schoolTree{border:0;padding:12px 0 0;margin:0;color:var(--ink);font-weight:400}
+#historyModes{background:#edf3f1;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:13px;gap:3px;margin:12px 0}
+#historyModes label{position:relative;display:grid;place-items:center;cursor:pointer;margin:0;min-height:44px;color:#425956;border-radius:10px;font-weight:620}
+#historyModes input{position:absolute;opacity:0}
+#historyModes label:has(:checked){background:white;color:var(--green);box-shadow:0 1px 4px #163d3824}
+#historyModes label:focus-within{outline:3px solid #137b80}
+.planner-home .transcript-picker{display:grid;justify-items:center;text-align:center;gap:4px;margin:12px 0 16px;padding:18px;border:1.5px dashed #96b5ae;border-radius:14px;background:#f1f7f4}
+.planner-home .transcript-picker span,.planner-home #historyEditor button[type=submit]{background:var(--green);color:white;border-radius:9px;padding:9px 17px;font-weight:650}
+.planner-home .transcript-picker small{color:var(--muted)}
+.planner-home #fileName{font-weight:600}
+.preference-fold{padding-top:8px;border-top:1px solid var(--line)}
+.preference-fold>summary{font-weight:620;color:var(--green)}
+.school-search input{display:block;width:100%;max-width:38rem;margin:10px 0;padding:10px 14px}
+#schoolChoices{display:flex;gap:.4rem;flex-wrap:wrap}
+#schoolChoices button{background:#edf4f1;border:1px solid #cadbd3;border-radius:20px;padding:5px 14px;color:var(--green)}
+.planner-home .support{background:transparent}
+#historyEditor [data-rows] legend{font-weight:700;color:var(--green)}
+@media(max-width:700px){
+ .planner-home .term-intro{padding-top:20px}
+ .planner-home input,.planner-home select{font-size:16px}
+}
+#historyModes input{width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.planner-home .home-nav{margin:0;padding:0;border-top:0}
+#courseBrowser .catalog-search{margin:12px 0}
+#courseBrowser .catalog-search label{display:grid;gap:4px;font-weight:650}
+#courseBrowser .catalog-search input{width:100%}
+#courseBrowser .filter-drawer{margin:10px 0;border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+#courseBrowser .filter-drawer summary{color:var(--green)}
+#courseBrowser .filter-drawer .catalog-controls{margin-top:10px}
+#courseBrowser .public-lecture-ratings{padding:9px 12px}
+.jump-result{display:none}
+#kaistWorkspace:has(#report:not([hidden])) .jump-result{display:inline-flex;align-items:center;min-height:44px;color:var(--green);font-weight:650}
+#historyEditor [data-rows] details{padding:.4rem 0}
+
+#planPage{max-width:800px;margin-inline:auto}

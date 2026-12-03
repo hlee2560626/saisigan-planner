@@ -1,0 +1,266 @@
+import {mergeSections,publishedSections} from './official-section-sheets.mjs';
+import {recognizedCredits} from './academic-history.mjs';
+import {ask} from './transcript.mjs';
+
+const directory=await (await fetch(new URL('korean-campuses.json',import.meta.url))).json();
+const compact=s=>s.normalize('NFKC').replace(/\s+/g,'').toUpperCase();
+const cache=new Map();
+export function identifyCampus(text,selected,cohort){
+ const body=compact(text),present=directory.filter(r=>body.includes(compact(r.base||r.name)));
+ const candidates=present.filter(r=>!present.some(other=>other.base!==r.base&&other.base?.includes(r.base)));
+ const schools=new Set(candidates.map(r=>r.base||r.name));
+ if(schools.size!==1)throw Error('성적표 상단의 학교명을 하나로 확인할 수 없습니다. 학교·주전공·입학연도가 표시된 성적표를 사용하세요.');
+ const preferred=candidates.find(r=>r.name===selected);
+ if(selected&&selected!=='auto'&&!preferred)throw Error('선택한 대학과 성적표의 학교명이 다릅니다.');
+ const variants=preferred?[preferred]:candidates;
+ const majors=[...new Set(variants.flatMap(r=>r.majors))].filter(n=>body.includes(compact(n)));
+ const header=text.split('\n').filter(l=>/학과|학부|전공/.test(l)&&!/복수전공|부전공|전공선택|전공필수/.test(l)).join(' ');
+ const hits=majors.filter(n=>compact(header).includes(compact(n))&&!majors.some(o=>o!==n&&compact(o).includes(compact(n))));
+ if(!hits.length){
+  const explicit=text.match(/(?:^|\n)\s*(?:주전공|소속학과|학과명?|전공명?)\s*[:：]\s*([가-힣A-Za-z·ㆍ]{2,35}(?:학과|학부|전공))\s*(?=\n|$)/u);
+  if(explicit)hits.push(explicit[1]);
+ }
+ if(hits.length!==1||!cohort)throw Error('공식 기준을 찾으려면 성적표에 주전공과 입학연도 또는 학번이 표시되어야 합니다.');
+ const withProgram=variants.filter(r=>r.majors.includes(hits[0]));
+ const relevant=withProgram.length?withProgram:variants;
+ const school=preferred??relevant[0];
+ const domains=[...new Set(relevant.map(r=>r.domain||(r.website?new URL(r.website).hostname.replace(/^www\./,''):'')).filter(Boolean))];
+ if(domains.length!==1||domains[0].split('.').length<2||['ac.kr','edu','or.kr','co.kr'].includes(domains[0]))throw Error('이 캠퍼스의 공식 홈페이지 주소를 하나로 확인하지 못했습니다.');
+ const college=text.match(/(?:단과대학|소속학부|학부)\s*[:：]\s*([가-힣A-Za-z·]{2,25}(?:대학|학부))/)?.[1]??header.match(/(?:^|\s)([가-힣A-Za-z·]{2,20}(?:대학|학부))\s+[가-힣A-Za-z·]{2,30}(?:학과|전공)(?:\s|$)/)?.[1]??null;
+ return {school:school.base||school.name,domain:domains[0],major:hits[0],cohort,college};
+}
+export async function collect(){throw Error('공개판에 이 대학의 공식 자료 실시간 검색 서버가 연결되지 않았습니다.')}
+const ruleSchema={type:'object',properties:{rules:{type:'array',items:{type:'object',properties:{source:{type:'integer'},group:{enum:['총학점','전공','교양','전공필수','교양필수']},credits:{type:'integer'},evidence:{type:'string'},scope:{type:'string'}},required:['source','group','credits','evidence','scope']}}},required:['rules']};
+function appliesToYear(scope,cohort){
+ const years=[...scope.matchAll(/(20\d{2})\s*(?:학년도|학번|년)?\s*(?:[~∼–-]\s*(20\d{2})|\s*(이후|부터|이전|까지))?/g)];
+ return years.some(([,a,b,range])=>b?+a<=cohort&&cohort<=+b:range==='이후'||range==='부터'?cohort>=+a:range==='이전'||range==='까지'?cohort<=+a:+a===cohort);
+}
+export function tableRules(docs,p){
+ const found=[];
+ for(const d of docs){
+  // A publication date or a graduation date alone does not establish the admission cohort.
+  const scope=d.context.match(/(?:20\d{2}\s*(?:[~∼–-]\s*20\d{2})?\s*(?:학년도|학번|년)\s*(?:이후|이전|부터|까지)?\s*(?:신입학자|신입생|입학생|입학자|학번)|20\d{2}\s*학번)/)?.[0];
+  if(!scope||!appliesToYear(scope,p.cohort)||/편입생 전용|대학원생/.test(d.context.slice(0,100)))continue;
+  for(const table of d.tables??[]){
+   const first=table.findIndex(row=>row.some(v=>/졸업학점|총이수학점|졸업소요학점/.test(compact(v))));
+   if(first<0)continue;
+   const labels=[];
+   for(const row of table.slice(first,first+3)){
+    if(row.some(v=>/^\s*\d+\s*(?:학점|이상|$)/.test(v)))break;
+    row.forEach((v,i)=>{if(v.trim())labels[i]=compact(v)});
+   }
+   let applicable=false;
+   for(const row of table.slice(first+1)){
+    const member=compact(row[0]??'');
+    if(!member||!(member.includes(compact(p.major))||p.college&&member.includes(compact(p.college))||/^(전학과|전체학과|공통|전체학부)$/.test(member)))continue;
+    if(/편입|복수전공|부전공/.test(member))continue;
+    applicable=true;
+    const groupMap={'교양선택':'교양선택','전공선택':'전공선택','전공':'전공','전공학점':'전공','전공필수':'전공필수','교양필수':'교양필수','졸업학점':'총학점','총이수학점':'총학점','졸업소요학점':'총학점','교양학점':'교양'};
+    for(let i=1;i<row.length;i++){
+     const value=compact(row[i]);
+     const n=value.match(/^(\d{1,3})(?:학점)?(?:이상)?$/)??value.match(/영역에서(\d{1,3})학점이상$/);
+     const name=labels[i]==='소계'&&labels.slice(0,i).some(x=>x==='교양필수')?'교양':groupMap[labels[i]];
+     if(!n||!name||+n[1]===0||+n[1]>220)continue;
+     const evidence=scope+' · '+row[0]+' · '+labels[i]+' '+row[i];
+     found.push({name,goal:+n[1],url:d.url,evidence});
+     const areas=value.match(/^(\d+)개(?:핵심역량)?영역/);
+     if(areas&&name==='교양선택')found.push({name:'교양선택 영역 수',goal:+areas[1],unit:'영역',url:d.url,evidence});
+    }
+   }
+   if(applicable){
+    const block=d.excerpt.match(/(?:※\s*)?(교양필수|전공필수)\s*과목\s*\(학점\)\s*[:：]?\s*[-•]?\s*([^※]{1,900})/);
+    if(block){
+     const list=block[2].split(/\n(?:학번|학부|구분)|대체과목|비고/)[0];
+     for(const part of list.split(',')){
+      const m=part.trim().match(/^[-•]?\s*([가-힣A-Za-zⅠⅡⅢⅣ0-9ㆍ·․\s]{2,65})\s*\((\d+)\)/);
+      if(!m)continue;
+      const names=m[1].trim().normalize('NFKC');
+      const pair=names.match(/^(.*?)(I)\s*[·ㆍ.]+\s*(II)$/);
+      for(const title of pair?[pair[1]+'I',pair[1]+'II']:[names]){
+       found.push({name:block[1]+' · '+title,title,unit:'과목',goal:1,evidence:scope+' · '+block[1]+' · '+m[0],url:d.url});
+      }
+     }
+    }
+   }
+  }
+ }
+ return unambiguous(found);
+}
+function unambiguous(rules){
+ const map=new Map(),conflicts=new Set();
+ for(const r of rules){if(map.has(r.name)&&map.get(r.name).goal!==r.goal)conflicts.add(r.name);map.set(r.name,r)}
+ return [...map.values()].filter(r=>!conflicts.has(r.name));
+}
+
+async function verifiedRules(docs,p){
+ const exact=p.historyRoute?[]:tableRules(docs,p);if(exact.some(r=>r.name==='총학점')&&exact.some(r=>r.name==='전공'))return exact;
+ const selected=docs.filter(d=>appliesToYear(d.excerpt,p.cohort)||appliesToYear(d.context,p.cohort)).sort((a,b)=>Number(b.excerpt.includes(p.major))-Number(a.excerpt.includes(p.major))).slice(0,4);
+ if(!selected.length)return exact;
+ const sections=selected.map((d,i)=>({i,context:d.context,text:d.excerpt.slice(0,4300)}));
+ const task=p.historyRoute?'입력한 학적변경('+p.historyRoute+') 학생에게 명시적으로 적용되는 현 전공 최소학점만 추출한다. scope에는 적용 연도와 해당 학적변경을 함께 입증하는 정확한 원문을 복사한다. 일반 신입생 기준은 제외한다. evidence는 해당 수치와 영역이 묶인 원문이다.':'학교 공식 문서에서 입력한 전공과 입학연도의 신입학 단일 주전공에 명시적으로 적용되는 최소 학점을 추출한다. 다른 학번, 편입, 부전공, 타 학과, 수강상한, 예시는 제외. evidence는 영역과 그 영역의 수치가 직접 연결된 원문 그대로, scope는 적용학번과 전공 또는 공통 적용을 입증하는 원문 그대로. 표의 연결이나 적용범위가 불분명하면 제외. 원문에 없는 수치 금지.';
+ const answer=await ask(task,{major:p.major,cohort:p.cohort,documents:sections},ruleSchema,55000);
+ const accepted=new Map(),conflicts=new Set();
+ for(const r of answer.rules??[]){
+  const doc=selected[r.source];if(!doc||!ruleSchema.properties.rules.items.properties.group.enum.includes(r.group)||!Number.isInteger(r.credits)||r.credits<=0||r.credits>220||!r.scope||!r.evidence)continue;
+  const src=compact(doc.context+doc.excerpt),q=compact(r.evidence),scope=compact(r.scope);
+  if(!src.includes(q)||!src.includes(scope)||q.length>380||!new RegExp('(?<![0-9])'+r.credits+'(?![0-9])').test(q))continue;
+  if(!q.includes(r.group==='총학점'?'졸업':r.group)&&!(r.group==='총학점'&&/총.*학점/.test(q)))continue;
+  if(p.historyRoute&&!p.historyRoute.split('·').every(k=>scope.includes(k)))continue;
+  if(!appliesToYear(r.scope,p.cohort)||(!src.includes(compact(p.major))&&!/전학과|전체학과|모든학과/.test(scope)))continue;
+  if(accepted.has(r.group)&&accepted.get(r.group).goal!==r.credits)conflicts.add(r.group);
+  accepted.set(r.group,{name:r.group,goal:r.credits,evidence:r.evidence,url:doc.url});
+ }
+ return unambiguous([...exact,...accepted.values()].filter(r=>!conflicts.has(r.name)));
+}
+async function lookup(profile){
+ const id=JSON.stringify(profile),entry=cache.get(id);
+ if(entry&&Date.now()<entry.until)return entry.promise;
+ const promise=(async()=>{
+  let data;
+  try{data=await collect(profile)}catch(err){
+   if(!publishedSections(profile.domain,profile.major).records.length)throw err;
+   data={sections:[],sources:[],rules:[],note:'공식 졸업요건 검색 응답을 받지 못했습니다.'};
+  }
+  data.sections=mergeSections(profile.domain,profile.major,data.sections,data.withdrawn);
+  let rules=[],note=data.note||'';
+  try{rules=!profile.historyRoute&&data.handbook?.length?unambiguous(data.handbook):await verifiedRules(data.rules,profile)}catch{note='로컬 AI가 학번별 규정을 판독하지 못했습니다.'}
+  return {...data,rules,note};
+ })();
+ if(cache.size>=50)cache.delete(cache.keys().next().value);
+ cache.set(id,{until:Date.now()+15*60_000,promise});
+ try{const data=await promise;if(!data.sections.length||!data.rules.length)cache.delete(id);return data}catch(e){cache.delete(id);throw e}
+}
+const courseKey=s=>compact(s).replace(/\((전공필수|전공선택|교양필수|교양선택|[123]영역)\)$/,'');
+const category=s=>({'전선':'전공선택','전필':'전공필수','교선':'교양선택','교필':'교양필수'}[s]??s);
+function history(text){
+ const rows=new Map(),flags=[];
+ for(const line of text.split('\n')){
+  const m=line.trim().match(/^(.*?)\s+([0-9](?:\.\d+)?)\s*(?:학점\s*)?([A-D][+0-]?|P|PASS|S|F|U|W|NP|IP|수강중)$/i);
+  if(!m){if(/\s[ABCD][+0-](?:\s|$)/.test(line))flags.push('형식 미확인 과목 행');continue}
+  if(/^(F|U|W|NP)$/i.test(m[3]))continue;
+  const label=m[1].replace(/^(20\d\d[-.년 ]+[12](학기)?\s+)/,'');
+  const kind=label.match(/^(전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
+  const title=label.slice(kind.length).trim().replace(/^(?:[A-Z]{1,6}[- ]?)?\d{4,}(?:-\d+)?\s+/,'');
+  const row={title,hours:+m[2],category:category(kind),pending:/^(IP|수강중)$/i.test(m[3])};
+  if(!rows.has(compact(title))||!row.pending)rows.set(compact(title),row);
+ }
+ const total=text.match(/(?:총|누적)\s*취득\s*학점\s*[:：]?\s*([0-9.]+)/)?.[1];
+ if(total&&Number(total)!==recognizedCredits(text).total+[...rows.values()].filter(r=>!r.pending).reduce((a,r)=>a+r.hours,0))flags.push('누적 취득학점과 판독한 과목별 합계가 다릅니다.');
+ if(/(?:복수|연계|이중)전공\s*[:：]\s*[가-힣]+(?:학과|학부)|편입(?:학|생)/.test(text))flags.push('편입 또는 다전공 인정 기준 별도 확인');
+ if(!rows.size&&!recognizedCredits(text).total)throw Error('성적표에서 과목명·학점·성적을 확인하지 못했습니다. 텍스트를 선택할 수 있는 PDF 또는 TXT를 올려 주세요.');
+ return {rows:[...rows.values()],flags};
+}
+function times(raw){
+ const s=raw.replace(/월\s*[~∼-]\s*금/g,'월화수목금').replace(/교시/g,'').replace(/\s/g,'');
+ if(/^(비동기|cyber|asynchronous)$/i.test(s))return {meetings:[],slots:[]};
+ const halfGroups=[...s.matchAll(/([월화수목금토일])([0-9]{1,2}[AB](?:,[0-9]{1,2}[AB])*)/g)];
+ if(halfGroups.length&&halfGroups.map(m=>m[0]).join('')===s){
+  const slots=[];
+  for(const [,day,codes] of halfGroups)for(const part of codes.split(',')){
+   const start=Number(part.slice(0,-1))+(part.endsWith('B')?0.5:0);
+   slots.push(['월화수목금토일'.indexOf(day),'period',start,start+0.5]);
+  }
+  return {slots,meetings:[]};
+ }
+ const parts=[...s.matchAll(/([월화수목금토일]+)[:(]?([0-2]?\d:[0-5]\d)[~∼–-]([0-2]?\d:[0-5]\d)\)?|([월화수목금토일]+)[:(]?([0-9]+(?:[,~∼–-][0-9]+)*)\)?/g)];
+ if(!parts.length||parts.map(m=>m[0]).join('')!==s.replace(/[;/]/g,''))return null;
+ const slots=[],meetings=[];
+ for(const [,days,start,end,pdays,periods] of parts){
+  for(const char of days??pdays){
+   const d='월화수목금토일'.indexOf(char);
+   if(days){const a=start.replace(':','').padStart(4,'0'),b=end.replace(':','').padStart(4,'0');if(a>=b||b>'2400')return null;meetings.push({days:[d],start:a,end:b});slots.push([d,'clock',+a,+b])}
+   else for(const pair of periods.split(',')){const [a,b=a]=pair.split(/[~∼–-]/).map(Number);if(a>b||b>30)return null;slots.push([d,'period',a,b+1])}
+  }
+ }
+ return {meetings,slots};
+}
+export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
+ const {rows,flags}=history(transcript),initial=rows.slice(),terms=[],seen=new Set(rows.map(r=>courseKey(r.title)));
+ const breadth=r=>r.area||r.title.match(/[1-9]영역/)?.[0];
+ const areaCount=items=>new Set(items.filter(r=>category(r.category)==='교양선택').map(breadth).filter(Boolean)).size;
+ const recorded=pattern=>{
+  const value=transcript.match(pattern)?.[1];
+  return value===undefined?null:Number(value);
+ };
+ const pools=recognizedCredits(transcript);
+ const enrolled=recorded(/(?:등록학기|등록횟수)\s*[:：]?\s*(\d+)/);
+ const gpa=recorded(/(?:누적|전체|총)?평점평균\s*[:：]?\s*([\d.]+)/);
+ const chapel=recorded(/경건회\s*(?:이수|출석)\s*[:：]?\s*(\d+)/);
+ const balance=recorded(/균형교양\s*이수영역\s*[:：]?\s*(\d+)/);
+ const chapelTerms=new Set();
+ for(const line of transcript.split('\n')){
+  const m=line.match(/(20\d{2})[.년\s-]+([12])(?:학기)?\s+.*경건회\s+0(?:\.0+)?\s*(?:P|PASS|S)\s*$/i);
+  if(m)chapelTerms.add(m[1]+'-'+m[2]);
+ }
+ let projectedSemesters=0;
+ function progress(rule){
+  if(rule.title)return Number(rows.some(r=>courseKey(r.title)===courseKey(rule.title)));
+  if(rule.unit==='조건')return null;
+  if(rule.unit==='학기')return enrolled===null?null:enrolled+projectedSemesters;
+  if(rule.unit==='점')return gpa;
+  if(rule.name==='경건회')return chapel??(chapelTerms.size||null);
+  if(rule.name==='균형교양 영역 수')return balance;
+  if(rule.unit==='영역')return areaCount(rows);
+  return rows.reduce((n,r)=>n+(rule.name==='총학점'||category(r.category).startsWith(rule.name)?r.hours:0),rule.name==='총학점'?pools.total:rule.name==='전공'?pools.major:rule.name==='교양'?pools.general:0);
+ }
+ const audit=()=>data.rules.map(rule=>{
+  const amount=progress(rule);
+  return {...rule,unit:rule.unit??'학점',amount,missing:Math.max(0,rule.goal-(amount??0))};
+ });
+ const starting=audit(),month=now.getMonth()+1;
+ const year=now.getFullYear(),first=month<=2?1:month<=6?2:month<=8?3:4;
+ const termRank=(y,k)=>y*4+k;
+ const seasonKey={'1학기':1,'하계':2,'여름':2,'2학기':3,'동계':4,'겨울':4,'동기':4,'하기':2};
+ const unique=new Map(data.sections.map(r=>[[r.year,r.season,r.code,r.section,r.when].join('|'),r]));
+ const candidates=[...unique.values()].map(r=>({...r,...(times(r.when)??{}),seasonKey:seasonKey[r.season]})).filter(r=>r.slots&&r.seasonKey);
+ for(let i=0;i<32;i++){
+  const rank=termRank(year,first)+i,season=(rank-1)%4+1,y=Math.floor((rank-1)/4);
+  const actual=candidates.filter(r=>r.year===y&&r.seasonKey===season);
+  const prior=candidates.filter(r=>r.seasonKey===season&&r.year<y&&r.year>=year-1);
+  const last=Math.max(...prior.map(r=>r.year));
+  if(!actual.length&&season%2===0&&!candidates.some(r=>r.seasonKey%2===1&&r.year>=year-1))continue;
+  if(!actual.length&&data.handbook?.length&&!data.rules.some(r=>r.name==='전공'||r.name.startsWith('전공필수')))continue;
+  const pool=actual.length?actual:prior.filter(r=>r.year===last);
+  if(!pool.length)continue;
+  const selected=[],slots=[];let load=0;
+  const cap=season%2===0?6:18;
+  const req=data.rules.find(r=>r.unit==='학기')?.goal;
+  const limits=data.termLimits?.[0];
+  const untilFinal=req-enrolled-projectedSemesters;
+  const minimum=season%2===1&&enrolled&&limits?(untilFinal===1?limits.final:untilFinal===2?limits.previous:0):0;
+  while(load<cap){
+   const remaining=audit().filter(r=>r.missing);if(!remaining.length&&load>=minimum)break;
+   let best,score=0;
+   for(const r of pool){
+    if(seen.has(courseKey(r.title))||load+r.hours>cap||r.slots.some(([d,k,a,b])=>slots.some(([od,ok,oa,ob])=>d===od&&(k!==ok||a<ob&&oa<b))))continue;
+    const gain=remaining.reduce((v,x)=>v+(x.title?Number(courseKey(r.title)===courseKey(x.title)):x.unit==='영역'?Number(x.name!=='균형교양 영역 수'&&areaCount([...rows,r])>areaCount(rows)):x.name==='총학점'||category(r.category).startsWith(x.name)?Math.min(x.missing,r.hours):0),0);
+    const value=gain+(r.hours>0&&load<minimum?0.01:0);
+    if(value>score){score=value;best=r}
+   }
+   if(!best)break;
+   rows.push(best);seen.add(courseKey(best.title));slots.push(...best.slots);load+=best.hours;
+   selected.push({...best,seats:null,prereqs:[],displayTitle:best.title,method:best.when});
+  }
+  if(selected.length&&season%2===1){
+   if(load>=minimum)projectedSemesters++;
+   else flags.push(y+'년 정규학기 최소 신청학점 '+minimum+'학점 미충족');
+  }
+  if(selected.length)terms.push({label:y+'년 '+['','1학기','여름 계절학기','2학기','겨울 계절학기'][season],rows:selected,load,future:!actual.length});
+  if(starting.length&&audit().every(r=>!r.missing))break;
+ }
+ const offerings=new Map();
+ for(const r of candidates){
+  const label=r.year+'년 '+r.season;
+  offerings.set(label,(offerings.get(label)??0)+1);
+ }
+ const missing=audit().filter(r=>r.missing);
+ const note=!starting.length?'학번에 맞는 졸업 기준 미확인':!candidates.length?'시간·학점·분반이 확인된 개설표 미확인':missing.length?'공개 자료로 배치하지 못한 학점 있음':'공개 자료에서 확인한 학점 기준만 충족';
+ const base={track:{route:'discovery'},starting,pending:initial.filter(r=>r.pending).map(r=>r.title)};
+ const cited=[...(data.termLimits??[]).map(r=>['학기별 최소 신청학점',r.url]),...data.rules.map(r=>['학번별 이수 근거',r.url]),...terms.flatMap(t=>t.rows.map(r=>['분반 공지',r.url])),...data.sources.map(([kind,url])=>[kind==='rule'?'조회한 공식 학사자료':'조회한 공식 수업자료',url])];
+ const urls=new Set(),sources=cited.filter(([,url])=>!urls.has(url)&&urls.add(url)).slice(0,10);
+ return {school:'DISCOVERY',schoolName:profile.school,major:profile.major,cohort:profile.cohort,source:'학교 공식 홈페이지 자동 조회',at:now.toISOString(),checks:[note,data.note,...(data.termLimits??[]).map(r=>'최종학기 최소 '+r.final+'학점 · 직전학기 최소 '+r.previous+'학점'),'학기당 계획 상한 정규 18학점·계절 6학점','필수과목·선수과목·인증·등록학기 등 전체 규정 확인 전에는 졸업일 미확정'],unclear:[...new Set(flags)],sources,discovery:{ruleCount:starting.length,sectionCount:candidates.length,offerings:Object.fromEntries(offerings),notices:data.notices??[],samples:[...candidates].sort((a,b)=>b.year-a.year||b.seasonKey-a.seasonKey).slice(0,20),proof:starting.map(r=>r.evidence),note},paths:{ideal:{...base,terms,missing,end:null,graduation:starting.some(r=>r.name==='총학점')&&starting.some(r=>r.name==='전공'||r.name.startsWith('전공필수'))&&!missing.length&&!flags.length?(terms.at(-1)?.label??'현재')+' · 확인 요건 충족 예상':'졸업 시점 미확정'},open:{...base,terms:[],missing:starting.filter(r=>r.missing),end:null,graduation:'잔여석 미확인'}},delta:null};
+}
+export async function discoverPlan(text,selected,cohort,historyRoute){
+ const profile=identifyCampus(text,selected,cohort);if(historyRoute)profile.historyRoute=historyRoute;history(text);
+ return makeDiscoveryPlan(profile,await lookup(profile),text);
+}
