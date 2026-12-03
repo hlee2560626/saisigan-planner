@@ -32,7 +32,7 @@ function drawRow(host,r){
  }
  if(p){link(g,'RMP '+p[1]+'/5 · 교수 전체 '+p[3]+'건 · 난이도 '+p[2], 'https://www.ratemyprofessors.com/professor/'+p[0]);
   const same=matching(live,r.code);
-  add(g,'small',live?.state==='found'?'교수 페이지 조회 '+new Date(live.checked).toLocaleString('ko-KR')+' · 최근 공개 목록에서 같은 과목 '+same.length+'건'+(same.length?' · 최신 '+same[0].date:''):'저장된 교수 통계 · 최신 원문 미확인');
+  add(g,'small',live?.state==='found'&&!live.snapshot?'교수 페이지 조회 '+new Date(live.checked).toLocaleString('ko-KR')+' · 최근 공개 목록에서 같은 과목 '+same.length+'건'+(same.length?' · 최신 '+same[0].date:''):'저장된 교수 통계 · 최신 원문 미확인');
   if(live?.ranked){
    const list=add(g,'details','');add(list,'summary','교수 후기 보기 · 최근 / 높은 평점 / 낮은 평점');
    add(list,'small','공개 후기 '+live.reviewCount+'건 기준'+(live.complete?'':' · 일부 목록만 조회됨')+' · 교수 평점은 명료성·도움 정도의 평균');
