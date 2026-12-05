@@ -44,7 +44,7 @@ export async function courseList({school,korea,refresh},directory,gmu){
   const categories={'Major':'전공','general education course':'교양','required major course':'전공필수','basic major course':'전공기초','elective course':'선택','elective major course':'전공선택'};
   const biz=new Map(business.filter(r=>r.semester).map(r=>[[term(r.semester),r.code,r.section].join('|'),r]));
   rows=[...seasonal,...catalog.rows.map(r=>{
-   const b=r.campus==='서울'&&(r.major==='경영학'||/business administration/i.test(r.major))?biz.get([r.term,r.code,r.section].join('|')):null;
+   const b=r.campus==='서울'&&(r.major==='경영학'||/business administration/i.test(r.major))?biz.get([r.term,r.code||r.title,r.section].join('|')):null;
    const title=b?.title||(!conflicts.has(r.code)&&labels.get(r.code))||r.title;
    return {...r,title,originalTitle:r.title,instructor:b?.instructor||r.instructor,major:b?'경영학부':r.major,track:b?tracks[title]:undefined,category:b?.category||categories[r.category]||r.category,source:catalog.source};
   })];
@@ -78,13 +78,13 @@ export async function courseList({school,korea,refresh},directory,gmu){
   if(saved||latest?.rows.length){
    const known=new Set((saved?.rows||[]).map(r=>r.term));
    const canonical=new Set((saved?.rows||[]).map(r=>r.source));
-   const sectionKey=r=>[r.term,r.code,r.section,r.major,r.instructor,r.when].join('|');
+   const sectionKey=r=>[r.term,r.code||r.title,r.section,r.major,r.instructor,r.when].join('|');
    const listedRows=new Set((saved?.rows||[]).map(sectionKey));
    const additional=(latest?.rows||[]).filter(r=>!known.has(r.term)||(saved?.partial&&!canonical.has(r.source)&&!listedRows.has(sectionKey(r))));
    const refreshed=(latest?.rows||[]).filter(r=>canonical.has(r.source));
    const updatedSources=new Set(refreshed.map(r=>r.source));
    const savedRows=saved?.rows||[];
-   const identity=r=>[r.source,r.term,r.code,r.major,r.section,r.when].join('|');
+   const identity=r=>[r.source,r.term,r.code||r.title,r.major,r.section,r.when].join('|');
    const prior=new Map(savedRows.map(r=>[identity(r),r]));
    const notices=new Map(savedRows.map(r=>[r.source,r.notice]));
    const rows=[...additional,...savedRows.filter(r=>!updatedSources.has(r.source))];
@@ -92,7 +92,7 @@ export async function courseList({school,korea,refresh},directory,gmu){
     const old=prior.get(identity(r));
     rows.push({...r,notice:notices.get(r.source),campus:old?.campusSource?old.campus:r.campus,campusSource:old?.campusSource});
    }
-   const listed=new Set(rows.map(r=>[r.term,r.code,r.section,r.major,r.campus].join('|')));
+   const listed=new Set(rows.map(r=>[r.term,r.code||r.title,r.section,r.major,r.campus].join('|')));
    for(const r of records){const term=r.year+'년 '+r.season;if(!listed.has([term,r.code,r.section,r.department,r.campus].join('|')))rows.push(section(r,{major:r.department,campus:r.campus,when:r.when,term,source:r.url}));}
    return {rows,updated:!!(additional.length||refreshed.length),at:refreshed.length?latest.at:saved?.at||latest.at,scope:saved?.partial?'학교 공개 자료에서 확인한 일부 분반':saved?(additional.length?'저장 편람 및 추가 학기 공식 자료':refreshed.length?'학교 공식 편람 재조회 · 공지 당시 기준':'공식 개설 편람 저장본 · 추가 학기 미확인'):'자동 검색한 공식 개설 자료 · 원문 게시 당시 기준',canRefresh:true};
   }

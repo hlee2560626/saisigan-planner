@@ -41,7 +41,7 @@
   options('track',pool.map(r=>r.track));f.track.closest('label').hidden=f.track.options.length<=1;
   options('term',pool.map(r=>r.term));options('category',pool.map(r=>r.category));options('year',pool.flatMap(r=>r.years||[]));
  }
- const ratingKey=r=>JSON.stringify([r.id,r.campus,r.code,r.instructor,r.title,r.term,r.section]);
+ const ratingKey=r=>JSON.stringify([r.id,r.campus,r.code||r.title,r.instructor,r.title,r.term,r.section]);
  function filtered(){
   const terms=[f.query.value.trim(),...words].filter(Boolean).map(fold);
   return rows.filter(r=>(!f.campus.value||r.campus===f.campus.value)&&(!f.field.value||field(r)===f.field.value)&&(!f.major.value||r.major===f.major.value)&&(!f.track.value||r.track===f.track.value)&&(!f.term.value||r.term===f.term.value)&&(!f.category.value||r.category===f.category.value)&&(!f.year.value||r.years?.map(String).includes(f.year.value))&&(!terms.length||terms.some(w=>fold([r.code,r.title,r.originalTitle,r.campus,r.major,r.instructor,r.target,r.category,r.track].join(' ')).includes(w))));
