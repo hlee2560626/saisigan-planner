@@ -78,10 +78,21 @@ export async function courseList({school,korea,refresh},directory,gmu){
   if(saved||latest?.rows.length){
    const known=new Set((saved?.rows||[]).map(r=>r.term));
    const additional=(latest?.rows||[]).filter(r=>!known.has(r.term));
-   const rows=[...additional,...(saved?.rows||[])];
+   const canonical=new Set((saved?.rows||[]).map(r=>r.source));
+   const refreshed=(latest?.rows||[]).filter(r=>canonical.has(r.source));
+   const updatedSources=new Set(refreshed.map(r=>r.source));
+   const savedRows=saved?.rows||[];
+   const identity=r=>[r.source,r.term,r.code,r.major,r.section,r.when].join('|');
+   const prior=new Map(savedRows.map(r=>[identity(r),r]));
+   const notices=new Map(savedRows.map(r=>[r.source,r.notice]));
+   const rows=[...additional,...savedRows.filter(r=>!updatedSources.has(r.source))];
+   for(const r of refreshed){
+    const old=prior.get(identity(r));
+    rows.push({...r,notice:notices.get(r.source),campus:old?.campusSource?old.campus:r.campus,campusSource:old?.campusSource});
+   }
    const listed=new Set(rows.map(r=>[r.term,r.code,r.section,r.major,r.campus].join('|')));
    for(const r of records){const term=r.year+'년 '+r.season;if(!listed.has([term,r.code,r.section,r.department,r.campus].join('|')))rows.push(section(r,{major:r.department,campus:r.campus,when:r.when,term,source:r.url}));}
-   return {rows,at:saved?.at||latest.at,scope:saved?(additional.length?'저장 편람 및 추가 학기 공식 자료':'공식 개설 편람 저장본 · 추가 학기 미확인'):'자동 검색한 공식 개설 자료 · 원문 게시 당시 기준',canRefresh:true};
+   return {rows,updated:!!(additional.length||refreshed.length),at:refreshed.length?latest.at:saved?.at||latest.at,scope:saved?(additional.length?'저장 편람 및 추가 학기 공식 자료':refreshed.length?'학교 공식 편람 재조회 · 공지 당시 기준':'공식 개설 편람 저장본 · 추가 학기 미확인'):'자동 검색한 공식 개설 자료 · 원문 게시 당시 기준',canRefresh:true};
   }
   sources=latest?.sources;
   let searchTerms=[];

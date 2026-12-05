@@ -176,7 +176,7 @@
     api('browse-courses',{school:next.id,korea:next.korea,refresh:true}).then(updated=>{
      if(n!==epoch)return;
      status.textContent=[next.name,updated.scope].filter(Boolean).join(' · ');
-     if(updated.rows.length>rows.length){rows=updated.rows;render()}
+     if(updated.updated){rows=updated.rows;render()}
     }).catch(()=>{if(n===epoch)status.textContent=next.name+' · 저장된 공식 편람 표시 중 · 추가 자료 검색 실패'});
    }
    if(!rows.length){for(const s of result.sources||[])link(list,s.label,s.url);node(list,'p','공개 자료에서 확인할 수 있는 강좌가 없습니다.');if(school.domain)link(list,'학교 공식 개설 강좌 검색',google('site:'+school.domain+' 개설 분반 시간표'));btn('retry').hidden=false;
