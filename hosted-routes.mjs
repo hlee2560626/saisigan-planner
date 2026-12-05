@@ -5,6 +5,7 @@ function asset(name){
  return cached.get(name);
 }
 export async function handle(route,input){
+ if(['course-detail','public-lectures'].includes(route)&&['중앙대학교','중앙대학교 · 제2캠퍼스'].includes(input.school))input={...input,school:'CAU'};
  if(route==='config')return {model:'기기 내 AI',local:false,mobile:null};
  if(['me','code','verify','logout','public-reviews','public-lectures'].includes(route))return backend(route,input);
  if(route==='phone-view')return {view:null};

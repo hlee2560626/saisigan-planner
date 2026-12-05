@@ -32,10 +32,24 @@ export async function courseList({school,korea,refresh},directory,gmu){
  }else if(school==='GMU'){
   scope=korea?'Mason Korea 및 온라인 분반':'GMU 전체 캠퍼스';at=gmu.asOf;
   rows=gmu.sections.filter(r=>!korea||['Mason Korea','Online'].includes(r.campus)).map(r=>section(r,{category:r.kind,major:r.code.split(' ')[0],seats:r.seats,campus:r.campus,term:'2027년 봄',source:'https://patriotweb.gmu.edu/'}));
- }else if(school==='CAU'){
-  scope='경영학부 공개 시간표';at='2026-12-01';
-  const curriculum=await bizCourses().catch(()=>new Map());
-  rows=(await data('cau-sections')).map(r=>section(r,{track:curriculum.get(r.title.replace(/\s/g,''))?.track,major:'경영학부',category:r.category,years:[r.year].filter(Boolean),term:term(r.semester),source:officialBiz+'sub06/sub06_01_view.php?bbsIdx='+({1:7415,2:7534}[r.semester]||7553)}));
+ }else if(['CAU','중앙대학교','중앙대학교 · 제2캠퍼스'].includes(school)){
+  const [catalog,seasonal,business,tracks]=await Promise.all([data('cau-campus-sections'),data('cau-seasonal'),data('cau-sections'),data('cau-business-tracks')]);
+  at=catalog.at;scope='학부 1·2학기 영문 편람 및 하계·동계 공지 · 잔여석 미공개';
+  const labels=new Map(),conflicts=new Set();
+  for(const r of [...seasonal,...business]){
+   if(labels.has(r.code)&&labels.get(r.code)!==r.title)conflicts.add(r.code);
+   labels.set(r.code,r.title);
+  }
+  const categories={'Major':'전공','general education course':'교양','required major course':'전공필수','basic major course':'전공기초','elective course':'선택','elective major course':'전공선택'};
+  const biz=new Map(business.filter(r=>r.semester).map(r=>[[term(r.semester),r.code,r.section].join('|'),r]));
+  rows=[...seasonal,...catalog.rows.map(r=>{
+   const b=r.campus==='서울'&&(r.major==='경영학'||/business administration/i.test(r.major))?biz.get([r.term,r.code,r.section].join('|')):null;
+   const title=b?.title||(!conflicts.has(r.code)&&labels.get(r.code))||r.title;
+   return {...r,title,originalTitle:r.title,instructor:b?.instructor||r.instructor,major:b?'경영학부':r.major,track:b?tracks[title]:undefined,category:b?.category||categories[r.category]||r.category,source:catalog.source};
+  })];
+  const order=['2026년 동계','2026년 2학기','2026년 하계','2026년 1학기'];
+  rows.sort((a,b)=>order.indexOf(a.term)-order.indexOf(b.term));
+  if(school==='중앙대학교 · 제2캠퍼스')rows=rows.filter(r=>r.campus==='다빈치');
  }else if(school==='KOREATECH'){
   scope='코인 개설 시간표 저장본';at='2026-11-30';
   rows=Object.entries((await data('koreatech-data')).terms).flatMap(([t,list])=>list.map(r=>section(r,{title:r.name,section:r.lecture_class,instructor:r.professor,major:r.department,years:/학년/.test(r.target)?[...r.target.matchAll(/[1-6](?=[,·\s학])/g)].map(m=>+m[0]):[],target:r.target,term:term({winter:0,spring:1,fall:2}[t]),source:'https://koreatech.in/timetable'})));

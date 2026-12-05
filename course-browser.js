@@ -5,7 +5,7 @@
  <div class="catalog-search" hidden><label>과목·교수 검색<input data-key="query" type="search" maxlength="70" placeholder="과목명, 교수 이름 또는 관심 분야"></label><div class="catalog-actions"><button type="button" data-action="expand">관심 분야로 넓혀 찾기</button></div></div>
  <details class="filter-drawer" hidden><summary>검색 조건</summary><div class="catalog-controls" hidden>
  <label>전공 계열<select data-key="field"></select></label><label>학과·세부전공<select data-key="major"></select></label>
- <label hidden>세부전공 분야<select data-key="track"></select></label><label>개설 학기<select data-key="term"></select></label><label>수강 학년<select data-key="year"></select></label>
+ <label hidden>세부전공 분야<select data-key="track"></select></label><label hidden>캠퍼스<select data-key="campus"></select></label><label>개설 학기<select data-key="term"></select></label><label>수강 학년<select data-key="year"></select></label>
  <label>이수·수업 구분<select data-key="category"></select></label><label>평가<select data-key="rating"><option value="">전체 강좌</option><option value="rated">평가 지표 있음</option><option value="high">5점 평가 중 4점 이상</option></select></label>
  <div class="catalog-actions"><button type="button" data-action="clear">필터 초기화</button></div></div></details>
  <details class="public-courses" hidden><summary>이 학교의 KOCW 공개강의</summary><div></div></details><p class="catalog-words" role="status"></p><p class="catalog-count" aria-live="polite"></p><div class="catalog-cards"></div><button data-action="scan" hidden>다음 강좌 평가 확인</button><button data-action="more" hidden>더 보기</button><button data-action="retry" hidden>학교 강좌 다시 찾기</button>`;
@@ -23,6 +23,7 @@
  const fold=s=>String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
  function field(r){
   const s=r.major||'';
+  for(const [name,pattern] of [['공학·컴퓨터',/engineering|software|computer/i],['경영·경제',/business|economics|finance|trade/i],['인문·사회',/humanities|language|literature|sociology|psychology|education/i],['예술·체육',/arts|music|dance|sport|design/i],['보건·의료',/nursing|medicine|pharmacy/i],['자연·수리',/mathematics|physics|chemistry|biology|statistics/i]])if(pattern.test(s))return name;
   for(const [name,pattern] of [['경영·경제',/경영|경상|무역|경제|재무|회계|^(ACCT|BUS|MGMT|MKTG|ECON|MSB|FIN)$/i],['공학·컴퓨터',/공학|전산|컴퓨터|소프트웨어|기계|전자|산업기술|^(CS|ECE|ME|CSE|EE|CBE|CEIE|CYSE)$/i],['자연·수리',/과학|물리|생명|수학|화학|통계|^(PHYS|MATH|MAS|STAT|BIOL|CHEM|CDS)$/i],['보건·의료',/의학|간호|보건|건강|치위생/],['인문·사회',/인문|사회|어문|문학|영어|철학|역사|교육|법학|심리|^(HSS|PSYC|ENGH|HIST)$/i],['예술·체육',/예술|디자인|음악|미술|체육|스포츠/]])if(pattern.test(s))return name;
   return '기타·계열 미확인';
  }
@@ -33,15 +34,17 @@
   f[key].value=[...f[key].options].some(o=>o.value===old)?old:'';
  }
  function populate(){
-  options('field',rows.map(field));const available=rows.filter(r=>!f.field.value||field(r)===f.field.value);
+  options('campus',rows.map(r=>r.campus));f.campus.closest('label').hidden=f.campus.options.length<=1;
+  const campusPool=rows.filter(r=>!f.campus.value||r.campus===f.campus.value);
+  options('field',campusPool.map(field));const available=campusPool.filter(r=>!f.field.value||field(r)===f.field.value);
   options('major',available.map(r=>r.major));const pool=available.filter(r=>!f.major.value||r.major===f.major.value);
   options('track',pool.map(r=>r.track));f.track.closest('label').hidden=f.track.options.length<=1;
   options('term',pool.map(r=>r.term));options('category',pool.map(r=>r.category));options('year',pool.flatMap(r=>r.years||[]));
  }
- const ratingKey=r=>JSON.stringify([r.id,r.code,r.instructor,r.title,r.term,r.section]);
+ const ratingKey=r=>JSON.stringify([r.id,r.campus,r.code,r.instructor,r.title,r.term,r.section]);
  function filtered(){
   const terms=[f.query.value.trim(),...words].filter(Boolean).map(fold);
-  return rows.filter(r=>(!f.field.value||field(r)===f.field.value)&&(!f.major.value||r.major===f.major.value)&&(!f.track.value||r.track===f.track.value)&&(!f.term.value||r.term===f.term.value)&&(!f.category.value||r.category===f.category.value)&&(!f.year.value||r.years?.map(String).includes(f.year.value))&&(!terms.length||terms.some(w=>fold([r.code,r.title,r.major,r.instructor,r.target,r.category,r.track].join(' ')).includes(w))));
+  return rows.filter(r=>(!f.campus.value||r.campus===f.campus.value)&&(!f.field.value||field(r)===f.field.value)&&(!f.major.value||r.major===f.major.value)&&(!f.track.value||r.track===f.track.value)&&(!f.term.value||r.term===f.term.value)&&(!f.category.value||r.category===f.category.value)&&(!f.year.value||r.years?.map(String).includes(f.year.value))&&(!terms.length||terms.some(w=>fold([r.code,r.title,r.originalTitle,r.campus,r.major,r.instructor,r.target,r.category,r.track].join(' ')).includes(w))));
  }
  async function loadDetail(r){
   const key=ratingKey(r);if(details.has(key))return details.get(key);
@@ -97,7 +100,7 @@
   const body=node(box,'div','');let busy=false,done=false;
   box.ontoggle=async()=>{
    if(!box.open||done||busy)return;busy=true;body.replaceChildren();
-   node(body,'p',[r.major,r.track,r.category,r.years?.length?r.years.join('·')+'학년':'',r.target].filter(Boolean).join(' · '));
+   node(body,'p',[r.major,r.track,r.category,r.hours!=null?r.hours+'학점':'',r.years?.length?r.years.join('·')+'학년':'',r.target].filter(Boolean).join(' · '));
    link(body,'공식 개설 자료'+(r.asOf?' · '+r.asOf:''),r.source);if(r.correction)link(body,'폐강 정정 공지',r.correction);lookupLinks(body,r);
    const loading=node(body,'p','강의 내용과 공개 평가 확인 중…');
    try{
@@ -138,7 +141,7 @@
    return !f.rating.value||(f.rating.value==='rated'?(r.hasReview||a.length):a.some(s=>s.max===5&&s.score>=4));
   });
   btn('scan').hidden=!f.rating.value||!candidates(pool).length;
-  const applied=['field','major','track','term','year','category','rating'].filter(k=>f[k].value).length;find('.filter-drawer summary').textContent='검색 조건'+(applied?' · '+applied+'개 적용':'');
+  const applied=['campus','field','major','track','term','year','category','rating'].filter(k=>f[k].value).length;find('.filter-drawer summary').textContent='검색 조건'+(applied?' · '+applied+'개 적용':'');
   count.textContent='검색 결과 '+view.length.toLocaleString()+'개'+(f.rating.value?' · 공개 지표 또는 자동 조회된 평가 기준':'');
   queue=[];list.replaceChildren();view.slice(0,limit).forEach(card);pump();btn('more').hidden=view.length<=limit;
   if(!view.length&&rows.length)node(list,'p',f.rating.value?'조건에 맞는 확인된 평가가 없습니다. 다음 강좌 평가를 확인하거나 다른 조건을 선택하세요.':'검색어를 줄이거나 필터를 초기화해 보세요.');
