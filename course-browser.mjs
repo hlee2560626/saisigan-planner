@@ -1,3 +1,4 @@
+import {backend} from './backend-client.mjs';const discoverCatalog=(domain,school)=>backend('catalog',{school});
 import {publishedSections,mergeSections} from './official-section-sheets.mjs';
 import {openings} from './kaist.mjs';
 import {collect} from './discovered-plan.mjs';
@@ -25,7 +26,7 @@ async function request(url,asText=false){
 export async function courseList({school,korea,refresh},directory,gmu){
  if(typeof school!=='string'||school.length>120)throw Error('학교를 다시 선택하세요.');
  return remember('list:'+school+':'+!!korea+':'+!!refresh,async()=>{
- let rows,scope,at;
+ let rows,scope,at,sources;
  if(school==='KAIST'){
   const snapshot=await openings();at=snapshot.at;scope=snapshot.live?'OTL 공개 분반':'OTL 저장본 · 일부 개설 분반';
   rows=snapshot.rows.map(r=>section(r,{id:r.id,section:r.class_no||r.class_title,major:r.department_name||r.code.split('.')[0],category:r.type,instructor:r.professors.map(p=>p.name).join(', '),seats:r.limit>0&&Number.isFinite(r.num_people)?Math.max(0,r.limit-r.num_people):null,term:r.year+'년 봄',source:'https://otl.kaist.ac.kr/',hasReview:r.review_total_weight>0.01}));
@@ -60,7 +61,8 @@ export async function courseList({school,korea,refresh},directory,gmu){
   scope='12개 학과 공식 개설 편성표';at='2026-11-30';
   rows=Object.entries(await data('knou-offerings')).flatMap(([major,terms])=>Object.entries(terms).flatMap(([t,list])=>list.map(r=>section(r,{major,category:r.kind,term:term(+t),source:'https://www.knou.ac.kr/bbs/knou/51/'+(+t===1?780002:805711)+'/artclView.do'}))));
  }else{
-  const campus=directory.find(r=>r.name===school);
+  const selected=directory.find(r=>r.name===school);
+  const campus=selected&&{...selected,domain:selected.domain||selected.website?.match(/^https?:\/\/(?:[a-z0-9-]+\.)*?([a-z0-9-]+\.ac\.kr)(?:[/:]|$)/i)?.[1]};
   if(!campus?.domain)return {scope:'연결된 공식 강좌 자료가 없습니다.',rows:[]};
   const year=new Date().getFullYear();
   const {records}=publishedSections(campus.domain);
@@ -68,19 +70,33 @@ export async function courseList({school,korea,refresh},directory,gmu){
    const rows=records.map(r=>section(r,{major:r.department,track:r.track,category:r.category,target:r.target,years:r.years,campus:r.campus,when:r.when,term:r.year+'년 '+r.season,source:r.url,asOf:r.asOf,correction:r.correction}));
    return {scope:'학교 공지 분반표 · 잔여석 미확인',canRefresh:true,rows};
   }
+  const domains=await data('course-catalogs/index');
+  const saved=domains.includes(campus.domain)?await data('course-catalogs/'+campus.domain):null;
+  if(saved&&!refresh)return {rows:saved.rows,at:saved.at,scope:'공식 개설 편람 저장본 · 공지 당시 기준',canRefresh:true,checkAdditional:true};
+  let latest;
+  try{latest=await discoverCatalog(campus.domain,campus.base||campus.name)}catch{/* Preserve the last available official publication. */}
+  if(saved||latest?.rows.length){
+   const known=new Set((saved?.rows||[]).map(r=>r.term));
+   const additional=(latest?.rows||[]).filter(r=>!known.has(r.term));
+   const rows=[...additional,...(saved?.rows||[])];
+   const listed=new Set(rows.map(r=>[r.term,r.code,r.section,r.major,r.campus].join('|')));
+   for(const r of records){const term=r.year+'년 '+r.season;if(!listed.has([term,r.code,r.section,r.department,r.campus].join('|')))rows.push(section(r,{major:r.department,campus:r.campus,when:r.when,term,source:r.url}));}
+   return {rows,at:saved?.at||latest.at,scope:saved?(additional.length?'저장 편람 및 추가 학기 공식 자료':'공식 개설 편람 저장본 · 추가 학기 미확인'):'자동 검색한 공식 개설 자료 · 원문 게시 당시 기준',canRefresh:true};
+  }
+  sources=latest?.sources;
   let searchTerms=[];
   try{
    const suggestion=await ask('한국 대학의 공개 학부 개설 분반표를 찾는 학교별 한국어 검색어를 두 개 제안한다. URL이나 개설 사실을 만들지 않는다.',{school:campus.base||school,year},{type:'object',properties:{terms:{type:'array',items:{type:'string'}}},required:['terms']},3500);
    searchTerms=(Array.isArray(suggestion.terms)?suggestion.terms:[]).filter(s=>typeof s==='string'&&s.length<100).slice(0,2);
   }catch{/* The official timetable search also works without a running model. */}
   let found;
-  try{found=await collect({school:campus.base||school,domain:campus.domain,major:'',cohort:year,browse:true,searchTerms})}catch(err){if(!records.length)throw err;found={sections:[]}}
+  try{found=await collect({school:campus.base||school,domain:campus.domain,major:'',cohort:year,browse:true,searchTerms})}catch(err){if(!records.length&&!latest)throw err;found={sections:[]}}
   scope=found.sections.length?'학교 공식 공지와 수집한 분반표':records.length?'새 공지 미확인 · 기존 공식 분반표':'공개 분반을 확인하지 못했습니다.';
   const distinct=mergeSections(campus.domain,'',found.sections,found.withdrawn);
   rows=distinct.map(r=>section(r,{major:r.department,category:r.category,target:r.target,seats:r.seats,years:r.years,when:r.when,asOf:r.asOf,track:r.track,campus:r.campus,correction:r.correction,description:r.description,term:r.year+'년 '+r.season,source:r.url}));
  }
  if(!rows.length)cache.delete('list:'+school+':'+!!korea+':'+!!refresh);
- return {scope,at,rows,canRefresh:directory.some(r=>r.name===school)};
+ return {scope,at,rows,sources,canRefresh:directory.some(r=>r.name===school)};
  });
 }
 function plain(s){return clean(s).replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim()}

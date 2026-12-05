@@ -9,7 +9,7 @@ export async function backend(route,input={}){
   for(const key of ['school','major','cohort','route','title','instructor','code','section','term','id'])if(input[key]!=null)url.searchParams.set(key,input[key]);
   for(const name of input.names??[])url.searchParams.append('name',name);
  }
- const r=await fetch(url,{method,headers,body:method==='POST'?JSON.stringify(input):undefined,signal:AbortSignal.timeout(20000)}),data=await r.json();
+ const r=await fetch(url,{method,headers,body:method==='POST'?JSON.stringify(input):undefined,signal:AbortSignal.timeout(route==='catalog'?45000:20000)}),data=await r.json();
  if(!r.ok)throw Error(data.error||'자료 서버 응답 오류');
  if(route==='verify'&&data.token)sessionStorage.setItem('campus-session',data.token);
  if(route==='logout')sessionStorage.removeItem('campus-session');

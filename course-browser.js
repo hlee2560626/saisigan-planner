@@ -101,7 +101,7 @@
   box.ontoggle=async()=>{
    if(!box.open||done||busy)return;busy=true;body.replaceChildren();
    node(body,'p',[r.major,r.track,r.category,r.hours!=null?r.hours+'학점':'',r.years?.length?r.years.join('·')+'학년':'',r.target].filter(Boolean).join(' · '));
-   link(body,'공식 개설 자료'+(r.asOf?' · '+r.asOf:''),r.source);if(r.correction)link(body,'폐강 정정 공지',r.correction);lookupLinks(body,r);
+   link(body,'공식 개설 자료'+(r.asOf?' · '+r.asOf:''),r.source);if(r.campusSource)link(body,'캠퍼스 건물번호 확인',r.campusSource);if(r.notice)link(body,'학교 게시 공지',r.notice);if(r.correction)link(body,'폐강 정정 공지',r.correction);lookupLinks(body,r);
    const loading=node(body,'p','강의 내용과 공개 평가 확인 중…');
    try{
     const v=await loadDetail(r);if(!body.isConnected)return;loading.remove();
@@ -169,9 +169,17 @@
   };
   status.textContent=school.name+' 개설 자료를 찾고 있어요…';
   try{const result=await api('browse-courses',{school:school.id,korea:school.korea,refresh:force});
-   if(n!==epoch)return;rows=result.rows;status.textContent=[school.name,result.scope,result.at&&'자료 기준 '+result.at.slice(0,10)].filter(Boolean).join(' · ');
+   if(n!==epoch)return;rows=result.rows;status.textContent=[school.name,result.scope,result.at&&'자료 확인 '+result.at.slice(0,10)].filter(Boolean).join(' · ');
    btn('retry').hidden=!result.canRefresh;btn('retry').textContent='최신 공식 분반 다시 찾기';controls.hidden=!rows.length;find('.filter-drawer').hidden=!rows.length;find('.catalog-search').hidden=!rows.length;render();
-   if(!rows.length){node(list,'p','공개 자료에서 확인할 수 있는 강좌가 없습니다.');if(school.domain)link(list,'학교 공식 개설 강좌 검색',google('site:'+school.domain+' 개설 분반 시간표'));btn('retry').hidden=false;
+   if(result.checkAdditional&&!force){
+    status.append(' · 추가 학기 검색 중');
+    api('browse-courses',{school:next.id,korea:next.korea,refresh:true}).then(updated=>{
+     if(n!==epoch)return;
+     status.textContent=[next.name,updated.scope].filter(Boolean).join(' · ');
+     if(updated.rows.length>rows.length){rows=updated.rows;render()}
+    }).catch(()=>{if(n===epoch)status.textContent=next.name+' · 저장된 공식 편람 표시 중 · 추가 자료 검색 실패'});
+   }
+   if(!rows.length){for(const s of result.sources||[])link(list,s.label,s.url);node(list,'p','공개 자료에서 확인할 수 있는 강좌가 없습니다.');if(school.domain)link(list,'학교 공식 개설 강좌 검색',google('site:'+school.domain+' 개설 분반 시간표'));btn('retry').hidden=false;
     const form=node(list,'form',''),label=node(form,'label','찾으려는 과목명'),input=node(label,'input','');input.required=true;input.maxLength=100;
     const lookup=node(form,'button','강의 내용·평가 찾기'),result=node(list,'div','');
     form.onsubmit=async(event)=>{
