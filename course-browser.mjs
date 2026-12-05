@@ -72,13 +72,15 @@ export async function courseList({school,korea,refresh},directory,gmu){
   }
   const domains=await data('course-catalogs/index');
   const saved=domains.includes(campus.domain)?await data('course-catalogs/'+campus.domain):null;
-  if(saved&&!refresh)return {rows:saved.rows,at:saved.at,scope:'공식 개설 편람 저장본 · 공지 당시 기준',canRefresh:true,checkAdditional:true};
+  if(saved&&!refresh)return {rows:saved.rows,at:saved.at,scope:saved.partial?'학교 공개 자료에서 확인한 일부 분반':'공식 개설 편람 저장본 · 공지 당시 기준',canRefresh:true,checkAdditional:true};
   let latest;
   try{latest=await discoverCatalog(campus.domain,campus.base||campus.name)}catch{/* Preserve the last available official publication. */}
   if(saved||latest?.rows.length){
    const known=new Set((saved?.rows||[]).map(r=>r.term));
-   const additional=(latest?.rows||[]).filter(r=>!known.has(r.term));
    const canonical=new Set((saved?.rows||[]).map(r=>r.source));
+   const sectionKey=r=>[r.term,r.code,r.section,r.major,r.instructor,r.when].join('|');
+   const listedRows=new Set((saved?.rows||[]).map(sectionKey));
+   const additional=(latest?.rows||[]).filter(r=>!known.has(r.term)||(saved?.partial&&!canonical.has(r.source)&&!listedRows.has(sectionKey(r))));
    const refreshed=(latest?.rows||[]).filter(r=>canonical.has(r.source));
    const updatedSources=new Set(refreshed.map(r=>r.source));
    const savedRows=saved?.rows||[];
@@ -92,7 +94,7 @@ export async function courseList({school,korea,refresh},directory,gmu){
    }
    const listed=new Set(rows.map(r=>[r.term,r.code,r.section,r.major,r.campus].join('|')));
    for(const r of records){const term=r.year+'년 '+r.season;if(!listed.has([term,r.code,r.section,r.department,r.campus].join('|')))rows.push(section(r,{major:r.department,campus:r.campus,when:r.when,term,source:r.url}));}
-   return {rows,updated:!!(additional.length||refreshed.length),at:refreshed.length?latest.at:saved?.at||latest.at,scope:saved?(additional.length?'저장 편람 및 추가 학기 공식 자료':refreshed.length?'학교 공식 편람 재조회 · 공지 당시 기준':'공식 개설 편람 저장본 · 추가 학기 미확인'):'자동 검색한 공식 개설 자료 · 원문 게시 당시 기준',canRefresh:true};
+   return {rows,updated:!!(additional.length||refreshed.length),at:refreshed.length?latest.at:saved?.at||latest.at,scope:saved?.partial?'학교 공개 자료에서 확인한 일부 분반':saved?(additional.length?'저장 편람 및 추가 학기 공식 자료':refreshed.length?'학교 공식 편람 재조회 · 공지 당시 기준':'공식 개설 편람 저장본 · 추가 학기 미확인'):'자동 검색한 공식 개설 자료 · 원문 게시 당시 기준',canRefresh:true};
   }
   sources=latest?.sources;
   let searchTerms=[];

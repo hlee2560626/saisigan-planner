@@ -181,18 +181,18 @@
    }
    if(!rows.length){for(const s of result.sources||[])link(list,s.label,s.url);node(list,'p','공개 자료에서 확인할 수 있는 강좌가 없습니다.');if(school.domain)link(list,'학교 공식 개설 강좌 검색',google('site:'+school.domain+' 개설 분반 시간표'));btn('retry').hidden=false;
     const form=node(list,'form',''),label=node(form,'label','찾으려는 과목명'),input=node(label,'input','');input.required=true;input.maxLength=100;
-    const lookup=node(form,'button','강의 내용·평가 찾기'),result=node(list,'div','');
+    const lookup=node(form,'button','강의 내용·평가 찾기'),lookupResult=node(list,'div','');
     form.onsubmit=async(event)=>{
      event.preventDefault();const title=input.value.trim();if(!title)return;
-     const picked=school;lookup.disabled=true;result.replaceChildren();node(result,'p','과목명으로 공개 자료를 확인하고 있어요…');
+     const picked=school;lookup.disabled=true;lookupResult.replaceChildren();node(lookupResult,'p','과목명으로 공개 자료를 확인하고 있어요…');
      try{const info=await api('course-detail',{school:picked.id,title});if(school!==picked)return;
-      result.replaceChildren();node(result,'strong',title);node(result,'p',info.description||'확인한 교과목 설명이 없습니다.');
-      if(info.description)link(result,'교과목 설명 출처',info.source);
-      for(const v of info.reviews)link(result,v.name+' '+v.score+'/'+v.max+' · '+v.count+'건',v.url);
-      if(!info.reviews.length)node(result,'p','확인된 공개 평점이 없습니다.');
-      for(const v of info.sources||[])link(result,v.label,v.url);
-      lookupLinks(result,{title});node(result,'small','과목명 검색 결과이며, 이번 학기 분반 개설 여부는 미확인입니다.');
-     }catch{result.textContent='공개 자료를 확인하지 못했습니다. 다시 시도해 주세요.'}
+      lookupResult.replaceChildren();node(lookupResult,'strong',title);node(lookupResult,'p',info.description||'확인한 교과목 설명이 없습니다.');
+      if(info.description)link(lookupResult,'교과목 설명 출처',info.source);
+      for(const v of info.reviews)link(lookupResult,v.name+' '+v.score+'/'+v.max+' · '+v.count+'건',v.url);
+      if(!info.reviews.length)node(lookupResult,'p','확인된 공개 평점이 없습니다.');
+      for(const v of info.sources||[])link(lookupResult,v.label,v.url);
+      lookupLinks(lookupResult,{title});node(lookupResult,'small','과목명 검색 결과이며, 이번 학기 분반 개설 여부는 미확인입니다.');
+     }catch{lookupResult.textContent='공개 자료를 확인하지 못했습니다. 다시 시도해 주세요.'}
      finally{lookup.disabled=false}
     };
    }
