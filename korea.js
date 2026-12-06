@@ -229,6 +229,33 @@ function renderSnu(host,{questions,waivable,nextPlan}){
  if(nextPlan.pending.length)add(panel,'p','이번 학기 통과 가정 · '+nextPlan.pending.join(', '));
  for(const r of nextPlan.confirmed)add(panel,'p',r.title+' · '+r.section+'분반 · '+r.hours+'학점 · '+r.when);
  if(!nextPlan.available)add(panel,'p','이 학기의 공식 개설 분반을 확인하지 못했습니다. 아래 과목과 영역은 수강신청 때 확인할 대상입니다.');
+ if(nextPlan.strategyComparison){
+  const {rows,without}=nextPlan.strategyComparison;
+  const panelDetails=add(panel,'details','');
+  add(panelDetails,'summary','경영전략 · 실제 분반으로 마감 대안 비교');
+  add(panelDetails,'p','2026년 2학기 공식 편람 · 2026년 12월 6일 조회. 이전 학기 분반을 현재 이수계획에 대입합니다. 정원과 신청인원의 차이는 조회 당시의 수치입니다. 수강신청은 종료됐습니다.');
+  add(panelDetails,'small','공식 편람 조회 · 상세검색 → 이전학기 검색조건 → 2026년 2학기 → 경영전략');
+  const field=(label,initial)=>{
+   const wrap=add(panelDetails,'label',label),select=add(wrap,'select','');
+   for(const r of rows)select.add(new Option(r.section+' · '+r.instructor+' · '+r.when,r.section));
+   select.value=initial;return select;
+  };
+  const from=field('마감된다고 가정할 분반','004'),to=field('대체 분반','002');
+  const outcome=add(panelDetails,'div','');outcome.setAttribute('aria-live','polite');
+  function compare(){
+   const a=rows.find(r=>r.section===from.value),b=rows.find(r=>r.section===to.value);
+   outcome.replaceChildren();
+   for(const r of [a,b]){
+    const p=add(outcome,'p',r.section+' · 신청 '+r.applied+' / 정원 '+r.capacity+'명 · 총수강 '+r.enrolled+'명 · 정원과 신청인원 차이 '+(r.capacity-r.applied)+'명 ');
+    const link=add(p,'a','공식 편람');link.href=r.url;link.target='_blank';link.rel='noopener';
+   }
+   if(a===b){add(outcome,'p','마감된 분반과 다른 분반을 선택하세요.');return}
+   add(outcome,'p','대체 없이 마감 · '+(without.length?'미충족 또는 미확인 '+without.join(', '):'다른 계획 과목으로 요건 충족'));
+   add(outcome,'p',b.section+'분반 대체 · '+(b.eligible?'이 분반을 등록해 통과하면 한 학기 안에 졸업요건 충족 예상':b.conflict?'계획 과목과 수업 시간이 겹칩니다.':b.missing.length?'미충족 또는 미확인 '+b.missing.join(', '):'학점 상한이나 성적표 판독 결과 확인 필요'));
+   add(outcome,'small',a.when===b.when?'두 분반의 요일과 시간이 같습니다.':'변경 후 수업 시간 · '+b.when);
+  }
+  from.onchange=to.onchange=compare;compare();
+ }
  const remaining=nextPlan.unmet.filter(r=>r.amount!==null&&r.amount<r.goal);
  if(remaining.length){
   const list=add(panel,'details','');list.open=true;add(list,'summary','남은 과목과 졸업 조건');

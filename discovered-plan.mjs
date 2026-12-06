@@ -1,3 +1,4 @@
+import {strategySections} from './snu-strategy-sections.mjs';
 import {mergeSections,publishedSections} from './official-section-sheets.mjs';
 import {snuBusiness} from './snu-business.mjs';
 import {recognizedCredits} from './academic-history.mjs';
@@ -263,6 +264,7 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date(),answers
   for(const pending of snu.pending){
    if(!projected.some(r=>key(r)===key(pending)))projected.push({...pending,hours:Number(pending.hours)});
   }
+  const beforeNext=projected.slice();
   const taken=new Set(projected.map(r=>courseKey(r.title)));
   let credits=0;
   const deficit=items=>data.rules.reduce((total,r)=>{const n=r.count(items,1);return total+(n===null?0:Math.max(0,r.goal-n))},0);
@@ -279,6 +281,19 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date(),answers
   }
   const unmet=data.rules.map(r=>({name:r.name,amount:r.count(projected,1),goal:r.goal,unit:r.unit})).filter(r=>r.amount===null||r.amount<r.goal);
   nextPlan={...target,label,confirmed,unmet,pending:snu.pending.map(r=>r.title),available:sectionSet.length,eligible:!unmet.length&&!flags.length};
+  if(!beforeNext.some(r=>r.code==='251.424'||courseKey(r.title)===courseKey('경영전략'))&&!sectionSet.some(r=>r.code==='251.424')){
+   const other=confirmed.filter(r=>r.code!=='251.424'&&r.title!=='경영전략');
+   const check=items=>data.rules.filter(r=>{const amount=r.count(items,1);return amount===null||amount<r.goal}).map(r=>r.name);
+   const common=[...beforeNext,...other];
+   nextPlan.strategyComparison={
+    without:check(common),
+    rows:strategySections.map(r=>{
+     const conflict=times(r.when).slots.some(([d,k,a,b])=>other.some(o=>o.slots.some(([day,kind,start,end])=>day===d&&(kind!==k||a<end&&start<b))));
+     const missing=check([...common,r]);
+     return {...r,conflict,missing,eligible:!conflict&&!missing.length&&!flags.length&&other.reduce((n,c)=>n+c.hours,0)+r.hours<=18};
+    })
+   };
+  }
  }
  const offerings=new Map();
  for(const r of candidates){

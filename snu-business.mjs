@@ -83,6 +83,13 @@ export function snuBusiness(profile,text,answers={},now=new Date()){
  supply('전체 평점평균','전체 평점평균',4.3,false);
  supply('전공 평점평균','전공 평점평균',4.3,false);
  supply('영어로 이수한 전공 강좌','영어로 이수한 전공 강좌 수',100);
+ const englishRule=rules.find(r=>r.name==='영어로 이수한 전공 강좌');
+ const priorEnglish=englishRule.count(rows,0);
+ const originalRows=new Set(rows);
+ englishRule.count=items=>{
+  const additional=items.filter(r=>!originalRows.has(r)&&isMajor(r)&&r.areas?.includes('영어강의')).length;
+  return priorEnglish===null?(additional>=englishRule.goal?additional:null):priorEnglish+additional;
+ };
  const flags=[];
 
  if(rest.some(l=>/\s(?:[ABCD][+0-]?|F|IP|U|NP|NC)(?:\s|$)/.test(l)))flags.push('판독되지 않은 성적 행이 있습니다.');
