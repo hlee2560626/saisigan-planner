@@ -1,5 +1,5 @@
 import {planSnuSemester} from './snu-semester.mjs';
-import {catalogFor,documentedRules,catalogComparison,creditRules,detailedAudit} from './semester-catalog.mjs';
+import {catalogFor,documentedRules,catalogComparison,creditRules,detailedAudit,profileAudit} from './semester-catalog.mjs';
 import {getSnuFeed} from './snu-feed.mjs';
 import {strategySections} from './snu-strategy-sections.mjs';
 import {mergeSections,publishedSections} from './official-section-sheets.mjs';
@@ -136,7 +136,7 @@ async function lookup(profile){
  try{const data=await promise;if(!data.sections.length||!data.rules.length)cache.delete(id);return data}catch(e){cache.delete(id);throw e}
 }
 const courseKey=s=>compact(s).replace(/\((전공필수|전공선택|교양필수|교양선택|[123]영역)\)$/,'');
-const category=s=>({'전선':'전공선택','전필':'전공필수','교선':'교양선택','교필':'교양필수'}[s]??s);
+const category=s=>({'전기':'전공기초','전핵':'전공핵심','전심':'전공심화','교일':'일반교양','교공':'공통기초교양','교핵':'핵심교양','전선':'전공선택','전필':'전공필수','교선':'교양선택','교필':'교양필수'}[s]??s);
 function history(text){
  const rows=new Map(),flags=[];
  for(const line of text.split('\n')){
@@ -144,9 +144,9 @@ function history(text){
   if(!m){if(/\s[ABCD][+0-](?:\s|$)/.test(line))flags.push('형식 미확인 과목 행');continue}
   if(/^(F|U|W|NP)$/i.test(m[3]))continue;
   const label=m[1].replace(/^(20\d\d[-.년 ]+[12](학기)?\s+)/,'');
-  const kind=label.match(/^(전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
+  const kind=label.match(/^(전기|전핵|전심|교공|교핵|교일|일반교양|핵심교양|공통기초교양|전공핵심|전공심화|전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
   const body=label.slice(kind.length).trim();
-  const code=body.match(/^(?:[A-Z]*\d+\.[A-Z0-9]+|[A-Z]{0,6}\d{4,})(?=\s)/i)?.[0];
+  const code=body.match(/^(?:\d{4}-\d{4}|[A-Z]*\d+\.[A-Z0-9]+|[A-Z]{0,6}\d{4,})(?=\s)/i)?.[0];
   const title=body.slice(code?.length||0).trim();
   const row={title,code,hours:+m[2],category:category(kind),pending:/^(IP|수강중)$/i.test(m[3])};
   if(!rows.has(compact(title))||!row.pending)rows.set(compact(title),row);
@@ -342,15 +342,24 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
  if(catalog){
   const rules=creditRules(data.rules);
   if(rules.length){
+   const evidence=known?.audit?profileAudit(known.audit,text,parsed.rows,catalog,rules,answers.evidence):null;
    const detail=known?.details?await detailedAudit(known.details,text,parsed.rows,catalog):null;
    if(detail)rules.push(...detail.rules);
-   res.catalogPlan=catalogComparison({catalog,history:parsed.rows,rules,flags:parsed.flags,answers,times,verify:detail?.verify??known?.verify??'공개 요건의 적용 범위·개인별 졸업인증'});
+   res.catalogPlan=catalogComparison({catalog,history:parsed.rows,rules,flags:parsed.flags,answers,times,verify:evidence?.verify??detail?.verify??known?.verify??'공개 요건의 적용 범위·개인별 졸업인증'});
    const plan=res.catalogPlan;
    res.discovery.sectionCount=catalog.rows.length;
    res.discovery.offerings={[catalog.year+'년 '+catalog.season]:catalog.rows.length};
    res.paths.ideal.graduation='졸업 시점 미확정 · 최근 편람 대조';
    res.paths.open.graduation=plan.hasSeats?'최근 편람 여석 확인 · 다음 학기 미확정':'여석 미확인';
    res.sources.push(['공식 개설 분반',catalog.source]);
+   if(evidence){
+    plan.evidence=evidence.items.map(item=>item.plannedRule&&!item.ok&&!plan.unmet.some(r=>r.name===item.label)?{...item,ok:true,ask:false,source:'계획 과목 통과 조건'}:item);
+    parsed.rows.filter(r=>r.pending).forEach(r=>res.checks.push(r.title+' 통과 가정'));
+    const starting=rules.map(({name,goal,unit,count,url})=>({name,goal,unit,url,evidence:name+' '+goal+unit,amount:count(parsed.rows),missing:Math.max(0,goal-count(parsed.rows))}));
+    for(const path of Object.values(res.paths)){path.starting=starting;path.missing=starting.filter(r=>r.missing);path.graduation='다음 학기 편람 공개 후 확정';}
+    res.sources.push(...known.audit.sources);
+    res.checks=res.checks.filter(x=>x&&!/개설표 미확인|전체 규정 확인 전/.test(x));
+   }
   }else res.checks.push('학번·전공에 적용되는 공식 졸업요건을 확인하지 못해 한 학기 계획 산정을 보류했습니다.');
  }
  return res;

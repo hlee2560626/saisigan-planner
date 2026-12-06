@@ -44,7 +44,7 @@ export function planSemester({catalog,rows,history,rules,flags=[],blocked=[],all
   if(!helps.length)continue;
   r.helps=helps;
   offerings.push(r);
-  if(!r.slots?.length||r.hours<=0||blockedIds.has(r.key)||!allowClosed&&!(r.seats>0))continue;
+  if(!r.slots?.length||r.hours<0||r.hours===0&&!helps.some(i=>rules[i].unit==='과목')||blockedIds.has(r.key)||!allowClosed&&!(r.seats>0))continue;
   if(r.permitted===false)continue;
   pool.push(r);
  }

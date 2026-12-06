@@ -316,6 +316,31 @@ function renderCatalogPlan(panel,plan,file,saved){
  if(plan.verify)add(section,'p','졸업 판정에 추가 확인이 필요한 항목 · '+plan.verify);
  if(plan.hasSeats===false)add(section,'p','이 편람에서 분반별 여석을 확인할 수 없어 좌석 무관 시간표만 구성할 수 있습니다.');
  const update=patch=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate()};
+ if(plan.evidence){
+  const facts=add(section,'details',''),pending=plan.evidence.filter(item=>!item.ok);
+  facts.open=pending.length>0;
+  add(facts,'summary','개인별 졸업요건 · '+(pending.length?pending.length+'개 확인 필요':'모두 확인'));
+  const fields=[];
+  for(const item of plan.evidence){
+   const row=add(facts,'p','');
+   if(!item.ask){add(row,'span',item.label+' · '+item.source+(item.note?' ('+item.note+')':''));continue}
+   const label=add(row,'label',item.label+' ');
+   const input=add(label,item.type==='number'?'input':'select','');
+   if(item.type==='number'){
+    input.type='number';input.min=item.min;input.max=item.max;input.step='0.5';
+    input.placeholder='학교 인정학점';input.value=item.value??'';
+   }else{
+    for(const [s,v] of [['확인 전',''],['학교 기록에서 충족 확인','yes'],['미충족','no']])input.add(new Option(s,v));
+    input.value=item.value||'';
+   }
+   fields.push([item.label,input]);
+  }
+  if(fields.length){
+   add(facts,'small','학교 졸업자가진단 또는 학과 승인 결과를 기준으로 입력하세요.');
+   const apply=add(facts,'button','확인한 항목 반영');apply.type='button';
+   apply.onclick=()=>{if(fields.every(([,input])=>input.reportValidity()))update({evidence:Object.fromEntries(fields.map(([name,input])=>[name,input.value]))})};
+  }
+ }
  const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.hidden=plan.hasSeats===false;mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});
  add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':plan.generic&&!plan.unmet.length?'확인한 수강요건 충족 · 최종 졸업 판정 보류':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
  if(plan.blocked.length){
