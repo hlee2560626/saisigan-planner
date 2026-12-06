@@ -91,7 +91,7 @@ export function planSemester({catalog,rows,history,rules,flags=[],blocked=[],all
  }
  if(bestScore)search([],0,baseline);
  const unmet=rules.flatMap((r,i)=>bestVector[i]===0?[]:[{name:r.name,missing:bestVector[i],unit:r.unit}]);
- const brief=r=>({key:r.key,code:r.code,section:r.section,title:r.title,instructor:r.instructor,campus:r.campus||r.department,displayTitle:r.title,when:r.when,meetings:r.meetings||[],hours:r.hours,seats:r.seats,capacity:r.capacity,enrolled:r.enrolled,note:r.note});
+ const brief=r=>({key:r.key,code:r.code,section:r.section,title:r.title,instructor:r.instructor,campus:r.campus||r.department,displayTitle:r.title,when:r.when,meetings:r.meetings||[],hours:r.hours,seats:r.seats,seatNote:r.seatNote,capacity:r.capacity,enrolled:r.enrolled,note:r.note});
  return {year:catalog.year,season:catalog.season,at:catalog.at,source:catalog.source,total:catalog.rows.length,
   selected:best.map(brief),eligible:!unmet.length&&!flags.length,unmet,limited,allowClosed,
   groups:rules.flatMap((rule,i)=>baseline[i]===0?[]:[{name:rule.name,keys:offerings.filter(r=>r.helps.includes(i)).map(r=>r.key)}]),

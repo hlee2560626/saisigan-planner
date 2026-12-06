@@ -366,6 +366,7 @@ function renderCatalogPlan(panel,plan,file,saved){
  renderTimetable(add(section,'div',''),plan.selected,'요일별 시간표');
  for(const r of plan.selected){
   const p=add(section,'p',r.title+' '+r.section+' · '+(r.instructor||'교수 미정')+' · '+r.when+' · 여석 '+(r.seats??'미확인')+' ');
+  if(r.seatNote)add(p,'small',r.seatNote);
   const close=add(p,'button','마감으로 보고 다시 짜기');close.type='button';close.onclick=()=>update({closedSections:[...new Set([...plan.blocked,r.key])]});
   if(r.note){const detail=add(section,'details','');add(detail,'summary',r.title+' 수강 유의사항');add(detail,'p',r.note)}
  }

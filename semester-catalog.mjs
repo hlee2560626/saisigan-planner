@@ -25,7 +25,18 @@ export async function catalogFor(p){
  if(!term)return null;
  const selected=rows.filter(r=>!r.term||r.term===term);
  if(!selected.length)return null;
- return {seatLookup:registry.seatLookup?.[p.domain],rows:selected.map(r=>({...r,title:registry.courseNames?.[r.title]||r.title})),majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:data.at,source:data.source||selected[0].source};
+ const lookup=registry.seatLookup?.[p.domain];
+ const observed=new Map((lookup?.observations||[]).filter(o=>o.term===term&&o.major===p.major&&!p.historyRoute)
+  .map(o=>[o.code+'-'+o.section,o]));
+ const matched=selected.map(r=>{
+  const o=observed.get(r.code+'-'+r.section);
+  const row={...r,title:registry.courseNames?.[r.title]||r.title};
+  if(o&&o.title===row.title&&o.major===(r.department||r.major)&&Number.isInteger(o.enrolled)&&Number.isInteger(o.capacity)&&o.enrolled>=0&&o.capacity>=0){
+   Object.assign(row,{seats:Math.max(0,o.capacity-o.enrolled),seatNote:o.at+' · '+o.group+' 신청 '+o.enrolled+' / 배정 '+o.capacity});
+  }
+  return row;
+ });
+ return {seatLookup:lookup&&{url:lookup.url,instructions:lookup.instructions},rows:matched,majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:data.at,source:data.source||selected[0].source};
 }
 function normalizeTime(raw,times){
  if(raw.meetings?.length){
