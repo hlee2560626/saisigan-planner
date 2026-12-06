@@ -2,7 +2,7 @@
  const by=id=>document.getElementById(id);
  const input=by('schoolQuery'),choices=by('schoolChoices'),feedback=by('schoolFeedback');
  const nav=document.querySelector('.home-nav'),links=[...nav.querySelectorAll('a')];
- const defaults=['중앙대학교','서울대학교','부산대학교','경북대학교'];
+ const defaults=['서울대학교'];
  let picked='';
  function show(focus=false){
   const browsing=location.hash==='#courses';

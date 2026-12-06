@@ -177,9 +177,10 @@ function panels(school){
  document.querySelector('.jump-result').href='#report';
  options.hidden=false;
  el('kaistOptions').hidden=school!=='KAIST';
- el('knouSources').hidden=!['auto','KNOU'].includes(school);
- el('ktSources').hidden=!['auto','KOREATECH'].includes(school);
- el('kaistSources').hidden=!['auto','KAIST'].includes(school);
+ el('knouSources').closest('.support').hidden=!['KNOU','KOREATECH','KAIST'].includes(school);
+ el('knouSources').hidden=school!=='KNOU';
+ el('ktSources').hidden=school!=='KOREATECH';
+ el('kaistSources').hidden=school!=='KAIST';
  el('gmuPanel').hidden=school!=='GMU'||!el('gmuFrame').firstChild;
 }
 for(const name of ['서울대학교','연세대학교','고려대학교','세종대학교'])add(el('school'),'option',name+' · 직접 입력').value=name;

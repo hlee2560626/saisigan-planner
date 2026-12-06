@@ -63,3 +63,11 @@
 
 #kaistWorkspace:has(#gmuFrame iframe) .jump-result{display:inline-flex;align-items:center;min-height:44px;color:var(--green);font-weight:650}
 #gmuPanel:not(:has(iframe)){display:none}
+
+#historyEditor [data-academic]{margin:12px 0 18px}
+#historyEditor [data-academic]>label{max-width:18rem}
+#historyEditor [data-academic] fieldset{margin:8px 0}
+.history-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.history-actions .import-history,.sample-link{position:relative;display:inline-flex;align-items:center;min-height:44px;color:var(--green);font-size:.9rem;text-decoration:underline;cursor:pointer}
+.import-history input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.import-history:focus-within{outline:2px solid var(--green)}

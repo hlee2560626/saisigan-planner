@@ -8,7 +8,7 @@
  <label hidden>세부전공 분야<select data-key="track"></select></label><label hidden>캠퍼스<select data-key="campus"></select></label><label>개설 학기<select data-key="term"></select></label><label>수강 학년<select data-key="year"></select></label>
  <label>이수·수업 구분<select data-key="category"></select></label><label>평가<select data-key="rating"><option value="">전체 강좌</option><option value="rated">평가 지표 있음</option><option value="high">5점 평가 중 4점 이상</option></select></label>
  <div class="catalog-actions"><button type="button" data-action="clear">필터 초기화</button></div></div></details>
- <details class="public-courses" hidden><summary>이 학교의 KOCW 공개강의</summary><div></div></details><p class="catalog-words" role="status"></p><p class="catalog-count" aria-live="polite"></p><div class="catalog-cards"></div><button data-action="scan" hidden>다음 강좌 평가 확인</button><button data-action="more" hidden>더 보기</button><button data-action="retry" hidden>학교 강좌 다시 찾기</button>`;
+ <p class="catalog-words" role="status"></p><p class="catalog-count" aria-live="polite"></p><div class="catalog-cards"></div><button data-action="scan" hidden>다음 강좌 평가 확인</button><button data-action="more" hidden>더 보기</button><button data-action="retry" hidden>학교 강좌 다시 찾기</button><details class="public-courses" hidden><summary>이 학교의 KOCW 공개강의</summary><div></div></details>`;
  document.querySelector('#browseHost').append(panel);
  const find=s=>panel.querySelector(s), controls=find('.catalog-controls'),list=find('.catalog-cards'),status=find('.catalog-status'),message=find('.catalog-words'),count=find('.catalog-count');
  const f=Object.fromEntries([...panel.querySelectorAll('[data-key]')].map(n=>[n.dataset.key,n]));
