@@ -18,11 +18,11 @@ export async function universityPlan(input,programs){
  const school=matches[0]??hint;
  const cohort=Number(text.match(/(?:학\s*번|입학\s*[연년]도|Student\s*(?:ID|No\.?)|Admission Year)\s*[:：#]?\s*(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
  const route=['편입','전과','편입·전과'].includes(input.historyRoute)?input.historyRoute:null;
- if(route&&school&&school!=='GMU'&&(school!=='KNOU'||route!=='편입'))return discoverPlan(text,null,cohort,route);
+ if(route&&school&&school!=='GMU'&&(school!=='KNOU'||route!=='편입'))return discoverPlan(text,null,cohort,route,input.snuAnswers);
  if(!school||input.school&&input.school!=='auto'&&!schools[input.school])return discoverPlan(text,input.school,cohort,route,input.snuAnswers);
  try{
  if(school==='HANSEO')return hanseoPlan(text,cohort);
- if(school==='CAU')return cauPlan(text,cohort);
+ if(school==='CAU')return cauPlan(text,cohort,input.snuAnswers);
  if(school==='KOREATECH'||school==='KNOU'){
   const calculate=school==='KNOU'?knouPlan:koreaTech;
   const report=calculate(text,cohort);
@@ -38,7 +38,7 @@ export async function universityPlan(input,programs){
  }
  }catch(error){
   if(!/지원|단일 심화 과정|주전공과 신입학|2023~2026학번|2023학번|2015~2026학번/.test(error.message))throw error;
-  return discoverPlan(text,null,cohort,route);
+  return discoverPlan(text,null,cohort,route,input.snuAnswers);
  }
  const lines=text.split(/\r?\n/).filter(l=>/major|program|degree|전공|학과|Computational and Data Sciences/i.test(l)&&!/minor|부전공/i.test(l));
  const candidates=programs.filter(p=>lines.some(l=>l.toLowerCase().includes(p.name.split(',')[0].toLowerCase())));

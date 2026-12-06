@@ -1,0 +1,133 @@
+{
+  "catalogs": {
+    "snu.ac.kr": "snu-catalog.json",
+    "cau.ac.kr": "cau-campus-sections.json",
+    "catholic.ac.kr": "course-catalogs/catholic.ac.kr.json",
+    "gnu.ac.kr": "course-catalogs/gnu.ac.kr.json",
+    "jbnu.ac.kr": "course-catalogs/jbnu.ac.kr.json",
+    "joongbu.ac.kr": "course-catalogs/joongbu.ac.kr.json",
+    "kongju.ac.kr": "course-catalogs/kongju.ac.kr.json",
+    "pusan.ac.kr": "course-catalogs/pusan.ac.kr.json",
+    "sch.ac.kr": "course-catalogs/sch.ac.kr.json",
+    "sejong.ac.kr": "course-catalogs/sejong.ac.kr.json",
+    "yonsei.ac.kr": "course-catalogs/yonsei.ac.kr.json"
+  },
+  "profiles": [
+    {
+      "domain": "snu.ac.kr",
+      "major": "경제학부",
+      "start": 2010,
+      "end": 2022,
+      "url": "https://econ.snu.ac.kr/download?ac=69cz5bez6c9z23fz728z4a4zb80z9d9z64dzdf6z90",
+      "credits": {
+        "총학점": 130,
+        "전공": 60,
+        "교양": 36
+      },
+      "titles": [
+        "미시경제이론",
+        "거시경제이론",
+        "경제사",
+        "경제통계학",
+        "경제수학"
+      ],
+      "verify": "교양 세부영역·등록학기·전체 및 전공 평점·졸업논문 합격·타학과 인정"
+    },
+    {
+      "domain": "pusan.ac.kr",
+      "major": "경영학과",
+      "start": 2013,
+      "end": 2025,
+      "url": "https://biz.pusan.ac.kr/bbs/biz/1091/1452956/artclView.do",
+      "credits": {
+        "총학점": 126,
+        "전공": 81,
+        "전공기초": 12,
+        "전공필수": 27,
+        "전공선택": 42,
+        "교양필수": 9,
+        "교양선택": 21,
+        "일반선택": 15
+      },
+      "titles": [],
+      "verify": "심화전공 경로·지정과목·교양 세부영역·졸업인증·개인별 수강자격"
+    },
+    {
+      "domain": "pusan.ac.kr",
+      "major": "경영학과",
+      "start": 2026,
+      "end": 2026,
+      "url": "https://biz.pusan.ac.kr/bbs/biz/1091/1452956/artclView.do",
+      "credits": {
+        "총학점": 126,
+        "전공": 78,
+        "전공기초": 12,
+        "전공필수": 27,
+        "전공선택": 39,
+        "효원핵심교양": 9,
+        "효원균형교양": 15,
+        "효원창의교양": 6,
+        "일반선택": 18
+      },
+      "titles": [],
+      "verify": "심화전공 경로·지정과목·졸업인증·개인별 수강자격"
+    },
+    {
+      "domain": "snu.ac.kr",
+      "major": "경제학부",
+      "start": 2023,
+      "end": 2024,
+      "url": "https://econ.snu.ac.kr/download?ac=69cz5bez6c9z23fz728z4a4zb80z9d9z64dzdf6z90",
+      "credits": {
+        "총학점": 130,
+        "전공": 60,
+        "교양": 36
+      },
+      "titles": [
+        "미시경제이론",
+        "거시경제이론",
+        "경제사",
+        "경제통계학",
+        "경제수학"
+      ],
+      "verify": "교양 세부영역·등록학기·전체 및 전공 평점·졸업논문 합격·타학과 인정",
+      "details": {
+        "areaFile": "snu-ge-areas.json",
+        "areaColumn": "old",
+        "titles": [
+          "대학 글쓰기 1",
+          "대학 글쓰기 2: 사회과학글쓰기"
+        ],
+        "breadth": [
+          "언어와 문학",
+          "문화와 예술",
+          "역사와 철학",
+          "정치와 경제",
+          "인간과 사회",
+          "자연과 기술",
+          "생명과 환경"
+        ],
+        "natural": [
+          "자연과 기술",
+          "생명과 환경"
+        ],
+        "language": "외국어",
+        "breadthCredits": 12,
+        "breadthCount": 4,
+        "naturalCredits": 3,
+        "languageCredits": 6,
+        "languageCount": 2,
+        "scoreLabel": "입학 NEW TEPS",
+        "englishWaiver": 526,
+        "semesters": 6,
+        "gpa": 2,
+        "approval": "졸업논문",
+        "excludedTitles": [
+          "경제학개론",
+          "인간생활과경제",
+          "현대경제의이해"
+        ]
+      }
+    }
+  ]
+}

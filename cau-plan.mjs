@@ -1,3 +1,5 @@
+import {catalogComparison} from './semester-catalog.mjs';
+import {times} from './discovered-plan.mjs';
 import {recognizedCredits} from './academic-history.mjs';
 
 const sections=await (await fetch(new URL('./cau-sections.json',import.meta.url))).json();
@@ -179,7 +181,7 @@ function schedule(initial,offset,cohort,career,uncertain){
  }
  return {ideal:finish(false),open:finish(true)};
 }
-export function cauPlan(text,cohort){
+export function cauPlan(text,cohort,answers={}){
  if(!/(?:^|[^가-힣])경영\s*학부|경영학전공|Business Administration/i.test(text)||/글로벌\s*금융|지식경영|편입학|복수전공\s*[:：]\s*[가-힣]+학/.test(text))throw Error('서울 경영학부 경영학전공 단일 심화 과정이 표시된 성적표를 선택하세요.');
  if(!cohort||cohort<2015||cohort>2026)throw Error('입학 연도 또는 학번을 확인할 수 있는 2015~2026학번 성적표를 선택하세요.');
  const {rows,unclear}=records(text);if(!rows.length&&!recognizedCredits(text).total)throw Error('과목명·학점·성적 행을 확인하지 못했습니다. 문자 선택이 가능한 성적증명서 PDF 또는 같은 내용의 TXT를 사용하세요.');
@@ -192,5 +194,11 @@ export function cauPlan(text,cohort){
  if(diff)unclear.push('성적표 총계와 과목별 취득학점 차이 '+diff+'학점 (영역 미확인)');
  const partial=unclear.length>0;
  const reviews=schedule(rows,Math.max(0,diff),cohort,false,partial),marketingPlan=schedule(rows,Math.max(0,diff),cohort,true,partial);
- return {school:'CAU',major:'경영학부',cohort,unclear,at:'2026-12-01',checks:[cohort+'학번 경영학 단일 심화 · 입학연도별 교양 이수기준 적용', '졸업시험·영어 인증·평점 2.0·대체인정은 학교 졸업사정에서 확인','정규학기는 2026년 동일 학기 분반을 이용한 예상 배치'],source:'경영학부 공식 수업시간표 · 잔여석 미공개',paths:reviews,variants:{reviews,marketing:marketingPlan},delta:null};
+ const catalog={year:2026,season:'2학기',at:'2026-12-01',source:'https://biz.cau.ac.kr/2016/sub06/sub06_01_view.php?bbsIdx=7534',
+  rows:sections.filter(r=>r.semester===2).map(r=>({...r,permitted:prerequisites(r).every(n=>has(rows,n))}))};
+ const audits=new WeakMap();
+ function amounts(items){if(!audits.has(items))audits.set(items,audit(items,Math.max(0,diff),cohort));return audits.get(items)}
+ const rules=reviews.ideal.starting.map((r,i)=>({...r,count:items=>amounts(items)[i].amount}));
+ const catalogPlan=catalogComparison({catalog,rules,history:rows,flags:unclear,answers,times,creditLimit:19,verify:'졸업시험·영어 인증·평점·수강 자격'});
+ return {catalogPlan,school:'CAU',major:'경영학부',cohort,unclear,at:'2026-12-01',checks:[cohort+'학번 경영학 단일 심화 · 입학연도별 교양 이수기준 적용', '졸업시험·영어 인증·평점 2.0·대체인정은 학교 졸업사정에서 확인','정규학기는 2026년 동일 학기 분반을 이용한 예상 배치'],source:'경영학부 공식 수업시간표 · 잔여석 미공개',paths:reviews,variants:{reviews,marketing:marketingPlan},delta:null};
 }

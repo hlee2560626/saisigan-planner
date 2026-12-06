@@ -1,4 +1,5 @@
 import {planSnuSemester} from './snu-semester.mjs';
+import {catalogFor,documentedRules,catalogComparison,creditRules,detailedAudit} from './semester-catalog.mjs';
 import {getSnuFeed} from './snu-feed.mjs';
 import {strategySections} from './snu-strategy-sections.mjs';
 import {mergeSections,publishedSections} from './official-section-sheets.mjs';
@@ -143,9 +144,11 @@ function history(text){
   if(!m){if(/\s[ABCD][+0-](?:\s|$)/.test(line))flags.push('형식 미확인 과목 행');continue}
   if(/^(F|U|W|NP)$/i.test(m[3]))continue;
   const label=m[1].replace(/^(20\d\d[-.년 ]+[12](학기)?\s+)/,'');
-  const kind=label.match(/^(전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
-  const title=label.slice(kind.length).trim().replace(/^(?:[A-Z]{1,6}[- ]?)?\d{4,}(?:-\d+)?\s+/,'');
-  const row={title,hours:+m[2],category:category(kind),pending:/^(IP|수강중)$/i.test(m[3])};
+  const kind=label.match(/^(전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
+  const body=label.slice(kind.length).trim();
+  const code=body.match(/^(?:[A-Z]*\d+\.[A-Z0-9]+|[A-Z]{0,6}\d{4,})(?=\s)/i)?.[0];
+  const title=body.slice(code?.length||0).trim();
+  const row={title,code,hours:+m[2],category:category(kind),pending:/^(IP|수강중)$/i.test(m[3])};
   if(!rows.has(compact(title))||!row.pending)rows.set(compact(title),row);
  }
  const total=text.match(/(?:총|누적)\s*취득\s*학점\s*[:：]?\s*([0-9.]+)/)?.[1];
@@ -154,7 +157,7 @@ function history(text){
  if(!rows.size&&!recognizedCredits(text).total)throw Error('성적표에서 과목명·학점·성적을 확인하지 못했습니다. 텍스트를 선택할 수 있는 PDF 또는 TXT를 올려 주세요.');
  return {rows:[...rows.values()],flags};
 }
-function times(raw){
+export function times(raw){
  const s=raw.replace(/월\s*[~∼-]\s*금/g,'월화수목금').replace(/교시/g,'').replace(/\s/g,'');
  if(/^(비동기|cyber|asynchronous)$/i.test(s))return {meetings:[],slots:[]};
  const halfGroups=[...s.matchAll(/([월화수목금토일])([0-9]{1,2}[AB](?:,[0-9]{1,2}[AB])*)/g)];
@@ -324,6 +327,27 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
   const data={sections:publishedSections(profile.domain,profile.major).records,sources:[],rules:[],snuFeed:await getSnuFeed()};
   return makeDiscoveryPlan(profile,data,text,new Date(),answers);
  }
- history(text);
- return makeDiscoveryPlan(profile,await lookup(profile),text);
+ const parsed=history(text),known=documentedRules(profile);
+ let catalog=await catalogFor(profile);
+ const data=known?{rules:known.rules,sections:[],sources:[['rule',known.rules[0].url]],note:known.verify}:await lookup(profile);
+ if(!catalog){
+  const term=data.sections.filter(r=>/^[12]학기$/.test(r.season)&&r.when&&r.section&&r.code).sort((a,b)=>b.year-a.year||b.season.localeCompare(a.season))[0];
+  if(term?.url)catalog={year:term.year,season:term.season,source:term.url,at:term.asOf||'',rows:data.sections.filter(r=>r.year===term.year&&r.season===term.season&&r.code&&r.section)};
+ }
+ const res=makeDiscoveryPlan(profile,data,text);
+ if(catalog){
+  const rules=creditRules(data.rules);
+  if(rules.length){
+   const detail=known?.details?await detailedAudit(known.details,text,parsed.rows,catalog):null;
+   if(detail)rules.push(...detail.rules);
+   res.catalogPlan=catalogComparison({catalog,history:parsed.rows,rules,flags:parsed.flags,answers,times,verify:detail?.verify??known?.verify??'공개 요건의 적용 범위·개인별 졸업인증'});
+   const plan=res.catalogPlan;
+   res.discovery.sectionCount=catalog.rows.length;
+   res.discovery.offerings={[catalog.year+'년 '+catalog.season]:catalog.rows.length};
+   res.paths.ideal.graduation='졸업 시점 미확정 · 최근 편람 대조';
+   res.paths.open.graduation=plan.hasSeats?'최근 편람 여석 확인 · 다음 학기 미확정':'여석 미확인';
+   res.sources.push(['공식 개설 분반',catalog.source]);
+  }else res.checks.push('학번·전공에 적용되는 공식 졸업요건을 확인하지 못해 한 학기 계획 산정을 보류했습니다.');
+ }
+ return res;
 }

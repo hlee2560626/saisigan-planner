@@ -87,6 +87,7 @@ function render(){
  }
  for(const [title,url] of report.sources??[]){el('notes').append(' · ');const a=add(el('notes'),'a',title);a.href=url;a.target='_blank';a.rel='noopener'}
  const host=el('terms');host.replaceChildren();
+ if(report.catalogPlan)renderCatalogPlan(host,report.catalogPlan,activeFile(),snuInputs.get(activeFile())||{});
  if(report.snuDetails)renderSnu(host,report.snuDetails);
  el('auditView').querySelector('.official-proof')?.remove();
  if(report.discovery){
@@ -97,7 +98,7 @@ function render(){
    for(const r of d.notices){const a=add(group,'a',r.year+'년 '+r.season+' · '+r.title+' ('+r.section+') '+r.when);a.href=r.url;a.target='_blank';a.rel='noopener';add(group,'br','');}
   }
   if(d.sectionCount&&d.offerings)add(host,'small',Object.entries(d.offerings).map(([term,count])=>term+' '+count+'개 분반').join(' · '));
-  if(!path.terms.length)add(host,'p',options.value.seat==='open'?'공개 잔여석을 확인할 수 없습니다. 다음 학기 미리 짜기에서 공개 분반을 확인하세요.':d.note);
+  if(!report.catalogPlan&&!path.terms.length)add(host,'p',options.value.seat==='open'?'공개 잔여석을 확인할 수 없습니다. 다음 학기 미리 짜기에서 공개 분반을 확인하세요.':d.note);
   const proof=add(el('auditView'),'details','','official-proof');
   add(proof,'summary','공식 원문과 쪽수 확인');
   for(const r of path.starting){const a=add(proof,'a',r.evidence);a.href=r.url;a.target='_blank';a.rel='noopener';}
@@ -303,16 +304,24 @@ function renderSnu(host,{questions,waivable,nextPlan}){
 function renderCatalogPlan(panel,plan,file,saved){
  const section=add(panel,'section','');
  add(section,'h4',plan.year+'년 '+plan.season+' 공식 편람 · '+(plan.current?'다음 학기 계획':'최근 학기 분반으로 미리 짜기'));
- add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' (한국시간) 기준 · 학부 '+plan.total.toLocaleString()+'개 분반');
- const source=add(section,'a','서울대 공식 편람');source.href=plan.source;source.target='_blank';source.rel='noopener';
+ add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' 기준 · '+(plan.generic?'대조 대상 ':'학부 ')+plan.total.toLocaleString()+'개 분반');
+ const source=add(section,'a','학교 공식 편람');source.href=plan.source;source.target='_blank';source.rel='noopener';
  add(section,'small','표시 여석은 편람 정원에서 편람 수강신청인원을 뺀 값입니다. 신청 기간·수강반 제한·승인은 학교에서 확인하세요.');
+ if(plan.historyFlags?.length)add(section,'p','이수기록 확인 · '+plan.historyFlags.join(', '));
+ if(plan.verify)add(section,'p','졸업 판정에 추가 확인이 필요한 항목 · '+plan.verify);
+ if(plan.hasSeats===false)add(section,'p','이 편람에서 분반별 여석을 확인할 수 없어 좌석 무관 시간표만 구성할 수 있습니다.');
  const update=patch=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate()};
- const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});
- add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
+ const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.hidden=plan.hasSeats===false;mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});
+ add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':plan.generic&&!plan.unmet.length?'확인한 수강요건 충족 · 최종 졸업 판정 보류':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
  if(plan.blocked.length){
   const old=new Set(plan.baseline.map(r=>r.key)),current=new Set(plan.selected.map(r=>r.key));
   const names=arr=>arr.map(r=>r.title+' '+r.section).join(', ')||'없음';
-  add(section,'p','마감 전 '+(plan.baselineEligible?'한 학기 충족 예상':'충족 미확인')+' → 변경 후 '+(plan.eligible?'한 학기 충족 예상':'충족 미확인'));
+  if(!plan.generic)add(section,'p','마감 전 '+(plan.baselineEligible?'한 학기 충족 예상':'충족 미확인')+' → 변경 후 '+(plan.eligible?'한 학기 충족 예상':'충족 미확인'));
+  if(plan.generic){
+   const before=plan.baselineUnmet?'미충족 '+plan.baselineUnmet+'개':'확인한 수강요건 충족';
+   const after=plan.eligible?'해당 학기 등록·통과 시 졸업요건 충족 예상':plan.unmet.length?'미충족 '+plan.unmet.length+'개':'확인한 수강요건 충족';
+   add(section,'p','마감 전 '+before+' → 변경 후 '+after);
+  }
   add(section,'p','빠진 분반 · '+names(plan.baseline.filter(r=>!current.has(r.key))));
   add(section,'p','새로 배치 · '+names(plan.selected.filter(r=>!old.has(r.key))));
   const reset=add(section,'button','마감 가정 모두 해제');reset.type='button';reset.onclick=()=>update({closedSections:[]});

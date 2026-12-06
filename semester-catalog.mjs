@@ -1,0 +1,89 @@
+import {planSemester} from './snu-semester.mjs';
+import {getSnuFeed} from './snu-feed.mjs';
+const asset=async name=>(await fetch(new URL(name,import.meta.url))).json();
+const registry=await asset('semester-sources.json');
+const clean=x=>String(x??'').normalize('NFKC').replace(/\s+/g,'');
+const category=x=>({전필:'전공필수',전선:'전공선택',교필:'교양필수',교선:'교양선택',일선:'일반선택'}[clean(x)]||clean(x));
+export function documentedRules(p){
+ if(p.historyRoute)return null;
+ const record=registry.profiles.find(r=>r.domain===p.domain&&r.major===p.major&&p.cohort>=r.start&&p.cohort<=r.end);
+ if(!record)return null;
+ const make=(name,goal,title)=>({name,goal,title,unit:title?'과목':'학점',url:record.url,evidence:record.start+'~'+record.end+'학번 단일전공 · '+name+' '+goal+(title?'과목':'학점')});
+ return {rules:[...Object.entries(record.credits).map(([n,g])=>make(n,g)),...record.titles.map(n=>make('전공필수 · '+n,1,n))],verify:record.verify,details:record.details};
+}
+export async function catalogFor(p){
+ const file=registry.catalogs[p.domain];
+ if(!file)return null;
+ const data=file==='snu-catalog.json'?(await getSnuFeed()).catalog:await asset(file);
+ const own=data.rows.filter(r=>(r.department||r.major)===p.major);
+ if(!own.length)return null;
+ const rows=data.rows.filter(r=>(r.department||r.major)===p.major||/교양/.test(r.kind||r.category));
+
+ const term=data.season?data.year+'년 '+data.season:own.map(r=>r.term).filter(s=>/^\d{4}년 [12]학기$/.test(s)).sort().at(-1);
+ if(!term)return null;
+ const selected=rows.filter(r=>!r.term||r.term===term);
+ if(!selected.length)return null;
+ return {rows:selected,year:Number(term.slice(0,4)),season:term.slice(-3),at:data.at,source:data.source||selected[0].source};
+}
+function normalizeTime(raw,times){
+ if(raw.meetings?.length){
+  const slots=raw.meetings.flatMap(m=>m.days.map(day=>[day,'clock',+m.start,+m.end]));
+  const when=raw.meetings.map(m=>m.days.map(d=>'월화수목금토일'[d]).join('')+' '+m.start.slice(0,2)+':'+m.start.slice(2)+'–'+m.end.slice(0,2)+':'+m.end.slice(2)).join(' / ');
+  return {slots,meetings:raw.meetings,when};
+ }
+ const when=raw.when||'',parsed=times(when);
+ if(parsed)return {...parsed,when};
+ const parts=when.split(/,\s*(?=[월화수목금토일]\s)/);
+ const clock=[];
+ for(const part of parts){
+  const m=part.match(/^([월화수목금토일])\s+(\d\d?:\d\d)(?:-(\d\d?:\d\d)|\((\d+)\))(?:\s+[\w가-힣.-]+)?$/);
+  if(!m)return {when,slots:[],meetings:[]};
+  const [h,n]=m[2].split(':').map(Number),end=h*60+n+Number(m[4]||0);
+  clock.push(m[1]+'('+m[2]+'~'+(m[3]||Math.floor(end/60)+':'+String(end%60).padStart(2,'0'))+')');
+ }
+ return {...times(clock.join('/')),when};
+}
+export function catalogComparison({catalog,history,rules,flags,answers={},times,verify,creditLimit}){
+ const rows=catalog.rows.map(r=>({...r,...normalizeTime(r,times),category:category(r.kind||r.category),key:r.code+'-'+r.section,
+  permitted:r.permitted!==false&&!/전용|수강불가|수강 불가|학생만|소속만/.test(r.note||r.target||'')&&!(catalog.excluded||[]).includes(r.code+'-'+r.section),
+  seats:Number.isInteger(r.seats)&&r.seats>=0?r.seats:Number.isInteger(r.capacity)&&Number.isInteger(r.enrolled)?Math.max(0,r.capacity-r.enrolled):null}));
+ const hasSeats=rows.some(r=>r.seats!==null);
+ const allowClosed=answers.seatMode?answers.seatMode==='ideal':!hasSeats;
+ const spec={catalog,rows,history,rules,flags:[...flags,...(verify?[verify]:[])],allowClosed,creditLimit};
+ const baseline=planSemester(spec);
+ const blocked=answers.closedTerm===catalog.year+catalog.season&&Array.isArray(answers.closedSections)?answers.closedSections:[];
+ const plan=blocked.length?planSemester({...spec,blocked,preferred:baseline.selected.map(r=>r.key)}):baseline;
+ return {...plan,baseline:baseline.selected,baselineEligible:baseline.eligible,baselineUnmet:baseline.unmet.length,blocked,verify,hasSeats,generic:true,historyFlags:flags};
+}
+export async function detailedAudit(details,text,history,catalog){
+ const map=await asset(details.areaFile);
+ const entries=Object.entries(map),byTitle=new Map(entries.map(([code,g])=>[clean(g.title),{...g,code}]));
+ const oldCodes=new Map(entries.filter(([,g])=>g.oldCode).map(([,g])=>[g.oldCode,g]));
+ const info=r=>map[r.code]||oldCodes.get(r.code)||byTitle.get(clean(r.title));
+ const area=r=>info(r)?.[details.areaColumn];
+ const general=r=>category(r.category||r.kind).includes('교양');
+ const hours=items=>items.reduce((n,r)=>n+r.hours,0);
+ const req=(name,goal,unit,count)=>({name,goal,unit,count});
+ const figure=label=>{const line=text.split('\n').find(s=>s.trim().startsWith(label));return Number(line?.slice(line.indexOf(label)+label.length).match(/^\s*[:：]\s*(\d+(?:\.\d+)?)/)?.[1]??NaN)};
+ const rules=details.titles.map(title=>req(title,1,'과목',items=>Number(items.some(r=>general(r)&&clean(r.title)===clean(title)))));
+ const inAreas=(items,areas)=>items.filter(r=>general(r)&&areas.includes(area(r)));
+ const langs=items=>inAreas(items,[details.language]).filter(r=>clean(r.title)!=='기초영어');
+ rules.push(req('외국어 이수학점',details.languageCredits,'학점',items=>hours(langs(items))),
+ req('서로 다른 외국어 교과목',details.languageCount,'과목',items=>new Set(langs(items).map(r=>clean(r.title))).size),
+ req('학문의 세계 학점',details.breadthCredits,'학점',items=>hours(inAreas(items,details.breadth))),
+ req('학문의 세계 영역 수',details.breadthCount,'영역',items=>new Set(inAreas(items,details.breadth).map(area)).size),
+ req('자연·생명 영역',details.naturalCredits,'학점',items=>hours(inAreas(items,details.natural))));
+ if(!(figure(details.scoreLabel)>=details.englishWaiver))rules.push(req('영어 이수 또는 입학성적 면제',1,'과목',items=>Number(langs(items).some(r=>/^(대학영어|고급영어)/.test(clean(r.title))))));
+ const missing=[];
+ if(!(figure('등록학기')+1>=details.semesters))missing.push('등록학기');
+ for(const name of ['전체 평점평균','전공 평점평균'])if(!(figure(name)>=details.gpa))missing.push(name);
+ if(!text.split('\n').some(l=>new RegExp('^'+details.approval+'(?: 심사)?\\s*[:：]\\s*(합격|통과)\\s*$').test(l.trim())))missing.push(details.approval+' 합격');
+ if(history.some(r=>details.excludedTitles.includes(clean(r.title))))missing.push('제외과목의 인정 여부');
+ // The second writing course requires the first to have been completed previously.
+ if(!history.some(r=>clean(r.title)===clean(details.titles[0])&&!r.pending))catalog.rows=catalog.rows.filter(r=>clean(r.title)!==clean(details.titles[1]));
+ catalog.rows=catalog.rows.filter(r=>!details.excludedTitles.includes(clean(r.title)));
+ return {rules,verify:missing.join('·')};
+}
+export function creditRules(rules){
+ return rules.filter(r=>r.title||(!r.unit||r.unit==='학점')&&/^(총학점|전공|교양|일반선택|효원.*교양)/.test(r.name)).map(r=>({...r,count:items=>r.title?Number(items.some(i=>clean(i.title)===clean(r.title)&&(!r.name.includes('전공')||category(i.category).startsWith('전공')))):items.reduce((n,i)=>n+(r.name==='총학점'||(r.name==='전공'||r.name==='교양'?category(i.category).includes(r.name):category(i.category)===r.name)?i.hours:0),0)}));
+}

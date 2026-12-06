@@ -15,13 +15,22 @@ function prepare(raw,cohort,areas,year,season,times){
   seats:Number.isInteger(raw.capacity)&&Number.isInteger(raw.enrolled)?Math.max(0,raw.capacity-raw.enrolled):null};
 }
 export function planSnuSemester({catalog,areas,cohort,history,rules,flags,blocked=[],times,allowClosed=false,preferred=[]}){
+ const permitted=r=>{
+  // Explicit prohibitions remain visible in the section list.
+  if(/경영학과.{0,5}(수강불가|수강금지)/.test(r.note)||/신입생만|신입생 전용/.test(r.note))return false;
+  if(r.department!=='경영학과'&&/전용|전공자만|소속.{0,8}만|학생만|학과만|수강불가|수강 불가/.test(r.note))return false;
+  return true;
+ };
+ const rows=catalog.rows.map(raw=>{const row=prepare(raw,cohort,areas,catalog.year,catalog.season,times);return {...row,permitted:permitted(row)}});
+ return planSemester({catalog,rows,history,rules,flags,blocked,allowClosed,preferred});
+}
+export function planSemester({catalog,rows,history,rules,flags=[],blocked=[],allowClosed=false,preferred=[],creditLimit=18}){
  const doneCodes=new Set(history.map(r=>r.code).filter(Boolean)),doneTitles=new Set(history.map(r=>norm(r.title)));
- const rows=catalog.rows.map(r=>prepare(r,cohort,areas,catalog.year,catalog.season,times));
  const blockedIds=new Set(blocked),baseline=rules.map(r=>remaining(r,history));
  const cache=new Map(),offerings=[],pool=[];
  for(const r of rows){
   if(doneCodes.has(r.code)||doneCodes.has(r.previousCode)||doneTitles.has(norm(r.title)))continue;
-  const signature=[r.title,r.category,r.hours,...r.areas].join('|');
+  const signature=[r.code,r.title,r.category,r.hours,r.area,...(r.areas||[])].join('|');
   let helps=cache.get(signature);
   if(!helps){
    const items=[...history,r];helps=[];
@@ -36,16 +45,14 @@ export function planSnuSemester({catalog,areas,cohort,history,rules,flags,blocke
   r.helps=helps;
   offerings.push(r);
   if(!r.slots?.length||r.hours<=0||blockedIds.has(r.key)||!allowClosed&&!(r.seats>0))continue;
-  // Explicit prohibitions remain visible in the section list.
-  if(/경영학과.{0,5}(수강불가|수강금지)/.test(r.note)||/신입생만|신입생 전용/.test(r.note))continue;
-  if(r.department!=='경영학과'&&/전용|전공자만|소속.{0,8}만|학생만|학과만|수강불가|수강 불가/.test(r.note))continue;
+  if(r.permitted===false)continue;
   pool.push(r);
  }
  const byRule=rules.map((_,i)=>pool.filter(r=>r.helps.includes(i)));
  const weight=(i)=>rules[i].unit==='과목'?6:rules[i].unit==='조건'?3:1;
  const score=v=>v.reduce((sum,n,i)=>sum+(n??1)*weight(i),0);
  let best=[],bestVector=baseline,bestScore=score(baseline),nodes=0,limited=false;
- const impossibleByCredits=rules.some((r,i)=>r.unit==='학점'&&baseline[i]>18);
+ const impossibleByCredits=rules.some((r,i)=>r.unit==='학점'&&baseline[i]>creditLimit);
  const budget=impossibleByCredits?35:500;
  let trials=0;
  const visited=new Set();
@@ -57,7 +64,7 @@ export function planSnuSemester({catalog,areas,cohort,history,rules,flags,blocke
   const used=new Set(selected.map(r=>r.code)),names=new Set(selected.map(r=>norm(r.title)));
   const attempts=new Set();
   for(const i of order){
-   const choices=byRule[i].filter(r=>!attempts.has(r.key)&&!used.has(r.code)&&!names.has(norm(r.title))&&credits+r.hours<=18&&!selected.some(s=>overlap(s,r)));
+   const choices=byRule[i].filter(r=>!attempts.has(r.key)&&!used.has(r.code)&&!names.has(norm(r.title))&&credits+r.hours<=creditLimit&&!selected.some(s=>overlap(s,r)));
    const gain=r=>r.helps.reduce((n,k)=>n+(vector[k]===0?0:weight(k)*Math.min(vector[k]??1,r.hours)),0);
    choices.sort((a,b)=>gain(b)-gain(a)||Number(Boolean(a.note))-Number(Boolean(b.note))||(b.seats??0)-(a.seats??0)||a.key.localeCompare(b.key));
    for(const r of choices){
@@ -84,7 +91,7 @@ export function planSnuSemester({catalog,areas,cohort,history,rules,flags,blocke
  }
  if(bestScore)search([],0,baseline);
  const unmet=rules.flatMap((r,i)=>bestVector[i]===0?[]:[{name:r.name,missing:bestVector[i],unit:r.unit}]);
- const brief=r=>({key:r.key,code:r.code,section:r.section,title:r.title,instructor:r.instructor,campus:r.department,displayTitle:r.title,when:r.when,meetings:r.meetings||[],hours:r.hours,seats:r.seats,capacity:r.capacity,enrolled:r.enrolled,note:r.note});
+ const brief=r=>({key:r.key,code:r.code,section:r.section,title:r.title,instructor:r.instructor,campus:r.campus||r.department,displayTitle:r.title,when:r.when,meetings:r.meetings||[],hours:r.hours,seats:r.seats,capacity:r.capacity,enrolled:r.enrolled,note:r.note});
  return {year:catalog.year,season:catalog.season,at:catalog.at,source:catalog.source,total:catalog.rows.length,
   selected:best.map(brief),eligible:!unmet.length&&!flags.length,unmet,limited,allowClosed,
   groups:rules.flatMap((rule,i)=>baseline[i]===0?[]:[{name:rule.name,keys:offerings.filter(r=>r.helps.includes(i)).map(r=>r.key)}]),
