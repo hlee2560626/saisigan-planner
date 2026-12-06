@@ -8,7 +8,11 @@ if(schoolDomain&&/^[a-z0-9.-]+$/.test(schoolDomain)){
  el('schoolContext').hidden=false;el('schoolContext').textContent='선택한 학교 이메일 · @'+schoolDomain;
  el('email').placeholder='name@'+schoolDomain;
 }
-let challenge=null,mailReady=false;
+let challenge=null,mailReady=null;
+function showMailState(){
+ el('mailState').textContent=mailReady===null?'메일 발송 가능 여부를 확인하고 있습니다.':mailReady?'이 주소로 10분간 유효한 인증 코드를 보냅니다.':'도메인을 확인했습니다. 현재 메일 발송을 이용할 수 없습니다.';
+ el('send').disabled=mailReady!==true;
+}
 async function api(path,data){
  const response=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'});
  const result=await response.json();if(!response.ok)throw Error(result.error);return result;
@@ -21,7 +25,7 @@ function action(id,event,fn){
  });
 }
 async function refresh(){
- const {user,mailReady:ready}=await api('me');mailReady=ready;
+ const {user,mailReady:ready}=await api('me');mailReady=!!ready;showMailState();
  el('guest').hidden=!!user;el('home').hidden=!user;
  el('record').replaceChildren();if(!user)return;
  el('identity').textContent=user.email+' · 이메일 인증 완료';el('campus').textContent=schoolName(user.school);
@@ -46,8 +50,7 @@ action('login','submit',async()=>{
  el('found').hidden=!school;
  if(!school)throw Error('등록된 대학 도메인을 찾지 못했습니다. 학교가 발급한 주소를 확인하세요.');
  el('schoolName').textContent=schoolName(school);
- el('mailState').textContent=mailReady?'이 주소로 10분간 유효한 인증 코드를 보냅니다.':'도메인을 확인했습니다. 현재 시제품의 메일 발송 계정은 연결 전입니다.';
- el('send').disabled=!mailReady;
+ showMailState();
 });
 action('send','click',async()=>{
  const email=el('email').value;const data=await api('code',{email});if(email!==el('email').value)return;
@@ -56,5 +59,5 @@ action('send','click',async()=>{
 action('verify','submit',async()=>{await api('verify',{challenge,code:el('code').value});el('code').value='';await refresh()});
 action('connect','click',async()=>{const {location:url}=await api('connect',{});location.assign(url)});
 action('exit','click',async()=>{await api('logout',{});el('login').reset();el('found').hidden=el('verify').hidden=true;await refresh()});
-if(location.protocol==='file:'){el('login').hidden=true;el('notice').textContent='학교 인증은 실행 중인 앱에서 이용하세요.';const a=document.createElement('a');a.href='http://localhost:4186';a.textContent='학교 인증 화면 열기';el('guest').append(a)}else refresh().catch(()=>el('notice').textContent='인증 서버에 연결할 수 없습니다.');
+if(location.protocol==='file:'){el('login').hidden=true;el('notice').textContent='학교 인증은 실행 중인 앱에서 이용하세요.';const a=document.createElement('a');a.href='http://localhost:4186';a.textContent='학교 인증 화면 열기';el('guest').append(a)}else refresh().catch(()=>{mailReady=false;showMailState();el('notice').textContent='인증 서버에 연결할 수 없습니다.'});
 

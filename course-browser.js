@@ -149,23 +149,37 @@
  function reset(){scanVersion++;btn('scan').hidden=true;btn('scan').disabled=false;searchVersion++;words=[];limit=12;message.textContent='';for(const control of Object.values(f))control.value='';btn('expand').disabled=false}
  async function select(next,force=false){
   if(!force&&school?.id===next?.id&&school?.name===next?.name)return;
-  school=next;const n=++epoch;reset();rows=[];ratings=new Map();details=new Map();panel.hidden=!school;controls.hidden=true;find('.filter-drawer').hidden=true;find('.filter-drawer').open=false;find('.catalog-search').hidden=true;list.replaceChildren();count.textContent='';btn('retry').hidden=btn('more').hidden=true;
+  if(force&&rows.length){
+   const n=++epoch;btn('retry').disabled=true;
+   status.textContent=school.name+' 최신 분반을 확인하고 있어요…';
+   try{
+    const latest=await api('browse-courses',{school:school.id,korea:school.korea,refresh:true});
+    if(n!==epoch)return;
+    if(latest.rows?.length){rows=latest.rows;render();status.textContent=[school.name,latest.scope,latest.at].filter(Boolean).join(' · ')}
+    else status.textContent='최신 분반을 확인하지 못해 기존 조회 결과를 표시합니다.';
+   }catch{if(n===epoch)status.textContent='갱신에 실패했습니다. 기존 조회 결과에서 계속 검색할 수 있습니다.'}
+   finally{if(n===epoch)btn('retry').disabled=false}
+   return;
+  }
+  school=next;const n=++epoch;btn('retry').disabled=false;reset();rows=[];ratings=new Map();details=new Map();panel.hidden=!school;controls.hidden=true;find('.filter-drawer').hidden=true;find('.filter-drawer').open=false;find('.catalog-search').hidden=true;list.replaceChildren();count.textContent='';btn('retry').hidden=btn('more').hidden=true;
 
   if(!school)return;
   const publicCourses=find('.public-courses'),publicBody=publicCourses.querySelector('div');
   publicBody.replaceChildren();publicCourses.open=false;publicCourses.hidden=next.id==='GMU';
+  let publicLoaded=false,publicLoading=false;
   publicCourses.ontoggle=async()=>{
-   if(!publicCourses.open||publicBody.childElementCount)return;
+   if(!publicCourses.open||publicLoaded||publicLoading)return;
+   publicLoading=true;publicBody.replaceChildren();
    node(publicBody,'p','KOCW에서 강의를 확인하고 있어요…');
    try{
     const items=await api('public-lectures',{school:next.id});
-    if(n!==epoch)return;publicBody.replaceChildren();
+    if(school!==next)return;publicLoaded=true;publicBody.replaceChildren();
     node(publicBody,'p',items.length?'공개강의 이용자의 평가입니다. 해당 학기 개설 분반과 평가 대상이 다를 수 있습니다.':'이 학교 이름으로 확인된 공개강의가 없습니다.');
     for(const item of items){
      const line=node(publicBody,'p','');link(line,item.title,item.url);
      const rating=item.reviews?.[0];line.append(' · '+item.instructor+(item.term?' · '+item.term:'')+(rating?' · '+rating.score+'/'+rating.max+' ('+rating.count+'건)':' · 평점 미공개'));
     }
-   }catch{if(n===epoch)publicBody.textContent='KOCW 조회 실패 · 닫았다 다시 열어 주세요.'}
+   }catch{if(school===next)publicBody.textContent='KOCW 조회 실패 · 닫았다 다시 열어 주세요.'}finally{publicLoading=false}
   };
   status.textContent=school.name+' 개설 자료를 찾고 있어요…';
   try{const result=await api('browse-courses',{school:school.id,korea:school.korea,refresh:force});

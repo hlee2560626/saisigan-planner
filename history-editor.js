@@ -91,7 +91,6 @@ f.original.onchange=async()=>{
 window.addEventListener('edit-history-upload',({detail})=>{
  form.reset();rows.replaceChildren();toggle();document.querySelector('[name=historyMode][value=edit]').checked=true;sync();importText(detail.text);host.scrollIntoView({block:'start'});
 });
-document.getElementById('treeUpload').addEventListener('click',()=>{document.querySelector('[name=historyMode][value=file]').checked=true;host.hidden=true;upload.hidden=false;invalidate()});
 form.onsubmit=e=>{
  e.preventDefault();invalidate();
  try{
@@ -107,5 +106,6 @@ form.onsubmit=e=>{
 window.addEventListener('browse-school',e=>{
  const name=e.detail?.name;if(!name||host.hidden)return;
  if(f.campus.value&&f.campus.value!==name){invalidate();note.textContent='학교가 변경되었습니다. 현재 전공과 각 과목의 인정 결과를 확인하세요.';f.major.value=''}
+ if(e.detail.major&&f.major.value!==e.detail.major){invalidate();f.major.value=e.detail.major}
  f.campus.value=name;
 });

@@ -56,8 +56,6 @@ async function calculate(){
   const host=el('scenarioHost');host.replaceChildren();
   if(result.scenario){const ui=await import('./scenario-ui.js');if(request!==version)return;ui.mountScenario(host,result.scenario);result.paths=ui.recommendedPaths(result.scenario,options.value);result.delta=termDifference(result.paths)}
   configureCau(result.school==='CAU');
-  if(result.school==='CAU'&&!branch)options.value={seat:'ideal',priority:'career',interest:'marketing'};
-  if(result.school==='DISCOVERY'||result.school==='HANSEO'&&!branch)options.value={...options.value,seat:'ideal'};
   if(result.variants)selectDomesticPaths(result);
   report=result;selectView('scheduleView');el('report').hidden=false;el('status').textContent=(result.school==='KAIST'?'한국과학기술원 · '+result.major:(result.schoolName??(result.school==='HANSEO'?'한서대학교':result.school==='CAU'?'중앙대학교 서울':result.school==='KNOU'?'한국방송통신대학교':'한국기술교육대학교'))+' · '+result.major)+' · '+result.cohort+'학번';render();
  }catch(e){if(request===version){el('status').textContent=e.network?'분석 서버와 연결이 끊겼습니다. 선택한 파일은 유지됩니다.':e.message;el('retryPlan').hidden=!(e.network||e.retry)}}
@@ -158,7 +156,7 @@ async function explain(){
  const plan=report;if(!plan||plan.loading)return;
  el('explainAgain').hidden=true;
  if(plan.explanation){el('localNote').textContent=plan.explanation;return}
- plan.loading=true;el('localNote').textContent='Mac에서 두 계획을 비교하고 있습니다…';
+ plan.loading=true;el('localNote').textContent='두 계획의 졸업 시점과 미충족 요건을 비교하고 있습니다…';
  try{
   const describe=p=>({졸업예상:p.graduation,미충족:p.missing.map(r=>r.name),첫학기:p.terms[0]?.label});
   const answer=await post('plan-explanation',{좌석무관:describe(plan.paths.ideal),잔여석기준:describe(plan.paths.open),차이학기:plan.delta});

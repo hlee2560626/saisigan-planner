@@ -60,12 +60,13 @@ function drawTree(values){
  fillLevel(2,inRegion.map(r=>r[2]).sort((a,b)=>a.localeCompare(b,'ko')),school);
  const selected=inRegion.find(r=>r[2]===school);
  fillLevel(3,selected?[...Object.keys(selected[5]),otherMajor]:[],major);
- window.dispatchEvent(new CustomEvent("browse-school",{detail:selected?{id:selected[3],name:selected[2],domain:selected[4],domestic:selected[0]==="한국 대학",korea:selected[3]==="GMU"&&selected[0]==="한국 대학"}:null}));
+
  const typed=el('typedMajor').value.trim();
  el('typedMajor').closest('label').hidden=treeInputs[3].value!==otherMajor;
  const name=major===otherMajor?typed:major;
  fillLevel(4,selected&&treeInputs[3].value&&name?[...(selected[5][major]??['연구','데이터 분석']),undecided]:[],focus);
  branch=selected&&treeInputs[3].value&&name?{school:selected,major:name,focus:focus||undecided,program:programsByName.get(name)}:null;
+ window.dispatchEvent(new CustomEvent("browse-school",{detail:selected?{id:selected[3],name:selected[2],major:name||"",domain:selected[4],domestic:selected[0]==="한국 대학",korea:selected[3]==="GMU"&&selected[0]==="한국 대학"}:null}));
  const path=activePath().filter(Boolean).map(v=>v===otherMajor?(typed||v):v);
  el('treePath').textContent=path.join(' › ');
  el('treeNext').hidden=!branch;
@@ -77,7 +78,6 @@ function drawTree(values){
  if(![...el('school').options].some(o=>o.value===value))el('school').add(new Option(value,value));
  if(currentSchool!==value||el('school').value!==value){el('school').value=value;el('school').dispatchEvent(new Event('change'))}
  configureCau(value==='CAU');
- if(value==='HANSEO')options.value={...options.value,seat:'ideal'};
  el('uploadHint').textContent=branch?branch.school[2]+' · '+branch.major+' 기준으로 성적표를 확인합니다.':'성적표에서 학교·전공·학번을 읽어 수강 계획을 계산합니다.';
  el('kaistWorkspace').hidden=!supported.includes(value)&&!discover;
  el('generalWorkspace').hidden=supported.includes(value)||discover;
@@ -89,7 +89,7 @@ function drawTree(values){
   const source=info?.source??(selected[1]==='인천 · 송도'&&selected[3]==='GMU'?'https://masonkorea.gmu.edu/degrees':null);
   el('campusSource').hidden=!source;if(source)el('campusSource').href=source;
   const track={'마케팅':value==='CAU'?'marketing':null,'인공지능':'ml','소프트웨어 개발':'engineer','데이터 분석':'analyst','연구':'science','바이오 연구':'science'}[focus];
-  if(track&&options.value&&(value!=='CAU'||track==='marketing')){options.value={...options.value,priority:'career',interest:track,...(value==='CAU'?{seat:'ideal'}:{})}}
+  if(track&&options.value&&(value!=='CAU'||track==='marketing')){options.value={...options.value,priority:'career',interest:track}}
  }
 }
 function restoreTree(){
@@ -112,7 +112,7 @@ function changeTree(i){
 el('schoolKinds').onchange=()=>changeTree(0);
 treeInputs.forEach((s,i)=>s.onchange=()=>changeTree(i));
 el('typedMajor').oninput=()=>changeTree(3);
-el('autoSchool').onclick=()=>{treeInputs[0].value='';changeTree(0);el('kaistFile').focus()};
+el('autoSchool').onclick=()=>{treeInputs[0].value='';changeTree(0);document.querySelector('[name=historyMode][value=file]').click();el('kaistFile').focus()};
 el('treeUpload').onclick=()=>{
  if(el('kaistWorkspace').hidden){el('genericFile').click();return}
  document.querySelector('[name=historyMode][value=file]').click();
