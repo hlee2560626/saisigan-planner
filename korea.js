@@ -237,6 +237,7 @@ function renderSnu(host,{questions,waivable,nextPlan}){
   add(panelDetails,'small','공식 편람 조회 · 상세검색 → 이전학기 검색조건 → 2026년 2학기 → 경영전략');
   const field=(label,initial)=>{
    const wrap=add(panelDetails,'label',label),select=add(wrap,'select','');
+   select.setAttribute('aria-label',label);
    for(const r of rows)select.add(new Option(r.section+' · '+r.instructor+' · '+r.when,r.section));
    select.value=initial;return select;
   };
@@ -246,7 +247,7 @@ function renderSnu(host,{questions,waivable,nextPlan}){
    const a=rows.find(r=>r.section===from.value),b=rows.find(r=>r.section===to.value);
    outcome.replaceChildren();
    for(const r of [a,b]){
-    const p=add(outcome,'p',r.section+' · 신청 '+r.applied+' / 정원 '+r.capacity+'명 · 총수강 '+r.enrolled+'명 · 정원과 신청인원 차이 '+(r.capacity-r.applied)+'명 ');
+    const p=add(outcome,'p',r.section+(r.room?' · 영어강의 · '+r.room:'')+' · 신청 '+r.applied+' / 정원 '+r.capacity+'명 · 총수강 '+r.enrolled+'명 · 정원과 신청인원 차이 '+(r.capacity-r.applied)+'명 ');
     const link=add(p,'a','공식 편람');link.href=r.url;link.target='_blank';link.rel='noopener';
    }
    if(a===b){add(outcome,'p','마감된 분반과 다른 분반을 선택하세요.');return}
