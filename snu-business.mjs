@@ -1,5 +1,6 @@
 import {parseHistoryRows,recognizedCredits,resolveSnuAttempts} from './academic-history.mjs';
 
+import {annotate,completeSnu,nextRegular} from './snu-requirements.mjs';
 const notice='https://cba.snu.ac.kr/newsroom/notice?bbsidx=26178&md=v';
 const norm=s=>s.replace(/\s/g,'');
 const coreGroups=[
@@ -11,7 +12,7 @@ const isMajor=r=>/^(전공|전필|전선)/.test(r.category);
 const required=r=>/^(전공필수|전필)$/.test(r.category);
 const elective=r=>/^(전공선택|전선)$/.test(r.category);
 const sum=(rows,filter)=>rows.filter(filter).reduce((n,r)=>n+r.hours,0);
-export function snuBusiness(profile,text){
+export function snuBusiness(profile,text,answers={},now=new Date()){
  const changed=/편입|전과/.test(profile.historyRoute||'');
  const changeYear=Number(text.match(/(?:학적변동|편입|전과)(?:연도|일자)\s*[:：]\s*(20\d{2})/)?.[1]);
  if(changed&&!changeYear&&profile.cohort<=2018)throw Error('적용할 서울대 경영학과 졸업기준을 찾으려면 직접 입력에서 편입·전과한 연도를 입력하세요.');
@@ -21,7 +22,7 @@ export function snuBusiness(profile,text){
  const multi=/(?:복수|연계|이중|다)전공\s*[:：]\s*(?!\s*(?:없음|해당\s*없음|미선택|아니오))\s*[가-힣]{2,}/.test(text)||/다전공\s*이수\s*[:：]\s*예/.test(text);
  const {rows:attempts,rest}=parseHistoryRows(text);
  if(!attempts.length&&!recognizedCredits(text).total)throw Error('과목명·학점·성적을 읽지 못했습니다. 직접 입력에서 과목 이력을 확인하세요.');
- const latest=resolveSnuAttempts(attempts),pending=latest.filter(r=>r.grade==='IP');
+ const latest=resolveSnuAttempts(annotate(attempts)),pending=latest.filter(r=>r.grade==='IP');
  const rows=latest.filter(r=>!['F','U','NC','NP','IP','W'].includes(r.grade)).map(r=>({...r,hours:Number(r.hours)}));
  const value=re=>{const m=text.match(re);return m?Number(m[1]):null};
  const pools=recognizedCredits(text),rules=[];
@@ -62,24 +63,31 @@ export function snuBusiness(profile,text){
  }
  add('전체 평점평균',2,'점',()=>value(/^(?:(?:누적|전체|총)\s*)?평점평균\s*[:：]\s*([\d.]+)/m)??calculatedGpa(false));
  add('전공 평점평균',2,'점',()=>value(/^전공\s*평점평균\s*[:：]\s*([\d.]+)/m)??calculatedGpa(true));
- add('영어로 이수한 전공 강좌',changed||multi?3:5,'과목',()=>value(/^전공\s*영어강좌\s*(?:이수)?\s*[:：]\s*(\d+)/m));
- if(year>=2023){
+ add('영어로 이수한 전공 강좌',changed||multi?3:5,'과목',items=>value(/^전공\s*영어강좌\s*(?:이수)?\s*[:：]\s*(\d+)/m)??(items.some(r=>isMajor(r)&&r.areas?.includes('영어강의'))?items.filter(r=>isMajor(r)&&r.areas?.includes('영어강의')).length:null));
+ if(year>=2019){
   const general=r=>/^(교양|교필|교선)/.test(r.category);
   for(const names of [['대학 글쓰기 1'],['대학 글쓰기 2: 인문학글쓰기','대학 글쓰기 2: 사회과학글쓰기','대학 글쓰기 2: 과학기술글쓰기'],['경영학을 위한 수학'],['통계학'],['통계학실험'],['컴퓨터의 개념 및 실습']])
    add('교양 지정 · '+names[0]+(names.length>1?' 등 택1':''),1,'과목',items=>Number(items.some(r=>general(r)&&has(r,names))));
-  const broad=year>=2025?'지성의 열쇠':'학문의 세계';
-  add(broad+' 이수영역',year>=2025?3:4,'영역',()=>value(new RegExp('^'+broad+' 이수영역\\s*[:：]\\s*(\\d+)','m')));
-  add(broad+' 학점',year>=2025?9:12,'학점',()=>value(new RegExp('^'+broad+' 학점\\s*[:：]\\s*(\\d+)','m')));
-  if(year>=2025)add('베리타스',3,'학점',()=>value(/^베리타스 학점\s*[:：]\s*(\d+)/m));
  }
- if(changed)add('학적변동에 따른 개별 면제·인정 확인',1,'조건',()=>null);
- add('교양 나머지 세부요건·면제 확인',1,'조건',()=>null);
- add('졸업 신청학기 유효 영어시험·말하기·쓰기',1,'조건',()=>null);
+ const target=nextRegular(now);
+ const supplementary=completeSnu({year,rows:rows.slice(),text,answers,target,changed,add,rules});
+ function supply(name,label,max,integer=true){
+  const rule=rules.find(r=>r.name===name);
+  if(rule.count(rows,0)!==null)return;
+  const raw=answers[label],n=Number(raw);
+  if(raw!==undefined&&raw!==''&&n>=0&&n<=max&&(!integer||Number.isInteger(n))){
+   rule.count=name.startsWith('등록횟수')?(_,extra)=>Number(n+extra>=6&&n+extra<=16):()=>n;
+  }else supplementary.questions.push({key:label,label,type:'number',max,step:integer?1:0.01});
+ }
+ supply('등록횟수 6~16회','등록학기',40);
+ supply('전체 평점평균','전체 평점평균',4.3,false);
+ supply('전공 평점평균','전공 평점평균',4.3,false);
+ supply('영어로 이수한 전공 강좌','영어로 이수한 전공 강좌 수',100);
  const flags=[];
- if(changed)flags.push('편입·전과에 따른 개인별 면제·대체는 소속 대학의 승인 내역을 기준으로 확인하세요.');
+
  if(rest.some(l=>/\s(?:[ABCD][+0-]?|F|IP|U|NP|NC)(?:\s|$)/.test(l)))flags.push('판독되지 않은 성적 행이 있습니다.');
  if(rows.some(r=>!r.category))flags.push('이수구분이 없는 과목은 총학점에만 반영했습니다.');
  if(modern&&econPair(rows)&&!inGroup(rows,groups[1]).length)flags.push('경제원론 1·2로 필수 과목 요건 충족. 전공학점은 학교가 확정한 이수구분으로 대조하세요.');
  if(value(/총\s*취득학점\s*[:：]\s*([\d.]+)/)!==null&&value(/총\s*취득학점\s*[:：]\s*([\d.]+)/)!==sum(rows,()=>true)+pools.total)flags.push('학교 누계와 판독 학점이 달라 확인이 필요합니다.');
- return {rows,pending,flags,rules,year};
+ return {rows,pending,flags,rules,year,supplementary,target};
 }

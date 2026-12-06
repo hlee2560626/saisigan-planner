@@ -10,6 +10,8 @@ async function post(path,data){
 const options=document.querySelector('plan-options');
 const termDifference=paths=>paths.open.end===null||paths.ideal.end===null?null:paths.open.end-paths.ideal.end;
 let report=null,version=0;
+const snuInputs=new WeakMap();
+const activeFile=()=>document.querySelector('[name=historyMode]:checked')?.value==='edit'?window.historyDraft?.file:el('kaistFile').files[0];
 function selectDomesticPaths(result){
  const pref=options.value;
  result.paths=result.variants[pref.priority==='career'?pref.interest:'reviews']??result.variants.reviews;
@@ -38,7 +40,7 @@ async function calculate(){
  try{
   if(file.size>8*1024*1024)throw Error('8 MB 이하 파일을 선택하세요.');
   const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
-  const result=await post('university-plan',{school:currentSchool,content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
+  const result=await post('university-plan',{school:currentSchool,snuAnswers:snuInputs.get(file),content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
   if(request!==version)return;
   if(result.historyReview){window.dispatchEvent(new CustomEvent('edit-history-upload',{detail:result}));return}
   panels(result.school);
@@ -85,6 +87,7 @@ function render(){
  }
  for(const [title,url] of report.sources??[]){el('notes').append(' · ');const a=add(el('notes'),'a',title);a.href=url;a.target='_blank';a.rel='noopener'}
  const host=el('terms');host.replaceChildren();
+ if(report.snuDetails)renderSnu(host,report.snuDetails);
  el('auditView').querySelector('.official-proof')?.remove();
  if(report.discovery){
   const d=report.discovery;
@@ -138,7 +141,7 @@ function render(){
   }
  }
  const audit=el('audit');audit.replaceChildren();add(audit,'p',(path.confirmedOnly?'수강 중 · 취득학점에서 제외 · ':'현재 수강 중인 과목은 통과 가정 · ')+(path.pending.join(', ')||'없음'));
- for(const r of path.starting)add(audit,'small',r.name+' · 시작 시점 '+(r.amount??'미확인')+' / '+r.goal+' '+r.unit+(r.amount===null?' · 이수 현황 확인 필요':' · 계획 종료 후 부족 '+(path.missing.find(a=>a.name===r.name)?.missing??0)));
+ for(const r of path.starting)add(audit,'small',r.waived?r.name+' · 개별 면제 승인 (학점 가산 없음)':r.name+' · 시작 시점 '+(r.amount??'미확인')+' / '+r.goal+' '+r.unit+(r.amount===null?' · 이수 현황 확인 필요':' · 계획 종료 후 부족 '+(path.missing.find(a=>a.name===r.name)?.missing??0)));
  if(path.requiredMissing?.length)add(audit,'p','미배치 지정 전공필수 · '+path.requiredMissing.join(', '));
  if(report.unclear.length)add(audit,'p','판독 보류 · '+report.unclear.join(', '));
 }
@@ -216,4 +219,54 @@ function configureCau(enabled){
  for(const o of select.options)o.hidden=enabled&&o.value!=='marketing';
  if(enabled)select.value='marketing';
  options.sync();
+}
+
+function renderSnu(host,{questions,waivable,nextPlan}){
+ const file=activeFile(),saved=snuInputs.get(file)||{};
+ const panel=add(host,'section','','snu-next');
+ add(panel,'h3',nextPlan.label+' 졸업 계획');
+ add(panel,'p',nextPlan.eligible?'아래 계획대로 등록·이수하고 평점을 유지하면 졸업요건을 충족할 것으로 예상합니다.':'현재 자료로 다음 학기 졸업을 확정할 수 없습니다.');
+ if(nextPlan.pending.length)add(panel,'p','이번 학기 통과 가정 · '+nextPlan.pending.join(', '));
+ for(const r of nextPlan.confirmed)add(panel,'p',r.title+' · '+r.section+'분반 · '+r.hours+'학점 · '+r.when);
+ if(!nextPlan.available)add(panel,'p','이 학기의 공식 개설 분반을 확인하지 못했습니다. 아래 과목과 영역은 수강신청 때 확인할 대상입니다.');
+ const remaining=nextPlan.unmet.filter(r=>r.amount!==null&&r.amount<r.goal);
+ if(remaining.length){
+  const list=add(panel,'details','');list.open=true;add(list,'summary','남은 과목과 졸업 조건');
+  const ul=add(list,'ul','');
+  for(const r of remaining)add(ul,'li',r.name+' · '+(r.goal-r.amount).toFixed(2).replace(/\.?0+$/,'')+r.unit+' 필요');
+ }
+ const unknown=nextPlan.unmet.filter(r=>r.amount===null);
+ if(unknown.length)add(panel,'p','추가 확인 · '+unknown.map(r=>r.name).join(', '));
+ const form=add(panel,'form','');
+ if(questions.length)add(form,'h4','성적표에서 확인되지 않았거나 갱신이 필요한 정보');
+ const updates={...saved};
+ function control(host,label,type,choices,value,set){
+  const wrap=add(host,'label',label),input=add(wrap,choices?'select':'input','');
+  if(choices){input.add(new Option('선택',''));for(const choice of choices)input.add(new Option(choice,choice))}
+  else input.type=type;
+  input.value=value??'';input.oninput=()=>set(input.value);return input;
+ }
+ for(const q of questions){
+  if(q.type==='exam'){
+   const group=add(form,'fieldset','');add(group,'legend',q.label);
+   const record={...(q.known??{})};
+   const change=(key,val)=>{record[key]=val;updates[q.key]=record};
+   control(group,'시험 종류','',q.options,record.test,v=>change('test',v));
+   control(group,'점수 또는 등급','text',null,record.score,v=>change('score',v));
+   control(group,'성적표에 적힌 만료일','date',null,record.expiry,v=>change('expiry',v));
+  }else{
+   const input=control(form,q.label,q.type,q.options,saved[q.key],v=>updates[q.key]=v);
+   if(q.type==='number'){input.min='0';input.max=q.max??200;input.step=q.step??'1'}
+  }
+ }
+ if(waivable.length){
+  const extra=add(form,'details','');add(extra,'summary','학교에서 개별 면제를 승인받았어요');
+  for(const name of waivable){
+   const label=add(extra,'label',''),box=add(label,'input','');box.type='checkbox';box.checked=saved.waivers?.includes(name)||false;
+   label.append(' '+name);box.onchange=()=>{const set=new Set(updates.waivers??[]);if(box.checked)set.add(name);else set.delete(name);updates.waivers=[...set]};
+  }
+ }
+ if(questions.length||waivable.length){const button=add(form,'button','입력한 내용으로 다시 계산');button.type='submit'}
+ form.onsubmit=e=>{e.preventDefault();snuInputs.set(file,updates);calculate()};
+ if(Object.keys(saved).length){const reset=add(form,'button','추가 입력 지우고 다시 확인');reset.type='button';reset.onclick=()=>{snuInputs.delete(file);calculate()}}
 }

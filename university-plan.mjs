@@ -19,7 +19,7 @@ export async function universityPlan(input,programs){
  const cohort=Number(text.match(/(?:학\s*번|입학\s*[연년]도|Student\s*(?:ID|No\.?)|Admission Year)\s*[:：#]?\s*(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
  const route=['편입','전과','편입·전과'].includes(input.historyRoute)?input.historyRoute:null;
  if(route&&school&&school!=='GMU'&&(school!=='KNOU'||route!=='편입'))return discoverPlan(text,null,cohort,route);
- if(!school||input.school&&input.school!=='auto'&&!schools[input.school])return discoverPlan(text,input.school,cohort,route);
+ if(!school||input.school&&input.school!=='auto'&&!schools[input.school])return discoverPlan(text,input.school,cohort,route,input.snuAnswers);
  try{
  if(school==='HANSEO')return hanseoPlan(text,cohort);
  if(school==='CAU')return cauPlan(text,cohort);

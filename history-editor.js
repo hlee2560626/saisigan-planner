@@ -11,7 +11,7 @@ host.innerHTML=`<form><div class="tree-grid"><label>현재 대학<input name="ca
 <label hidden data-verify><input type="checkbox" name="verified"> 원문과 과목·성적·인정 내역을 대조했고 누락된 이력을 보완했습니다.</label>
 <p role="status" data-note></p><button type="submit">이 이력으로 수강 계획 계산</button></form>`;
 const form=host.querySelector('form'),f=form.elements,rows=host.querySelector('[data-rows]'),note=host.querySelector('[data-note]');
-let serial=0;
+let serial=0,snuEvidence=[];
 function invalidate(){
  serial++;window.historyDraft=null;basis.hidden=true;version++;report=null;
  el('report').hidden=true;el('gmuFrame').replaceChildren();el('scenarioHost').planSubscription?.abort();el('status').textContent='';options.hidden=false;
@@ -65,6 +65,7 @@ f.transfer.onchange=f.changed.onchange=toggle;
 form.oninput=()=>{invalidate();note.textContent=''};
 host.querySelector('[data-add]').onclick=()=>{row();invalidate();rows.lastChild.querySelector('[data-key=title]').focus()};
 function importText(text){
+ snuEvidence=/서울대학교/.test(text)?text.split(/\r?\n/).map(s=>s.trim()).filter(s=>/^(?:TOEIC|NEW TEPS|TEPS (?:Speaking|Writing)|TOEFL|OPIc|면제 승인:|입학 NEW TEPS:|입학 영어 배치요건:|졸업논문·보고서 심사:)/i.test(s)):[];
  const transfer=/(?:[23]\s*학년\s*편입|편입학|편입생|학사편입|일반편입|전적대|입학구분\s*[:：]\s*편입)/.test(text),changed=/전과|이전\s*(?:전공|학과)\s*[:：]/.test(text);
  f.transfer.checked||=transfer;f.changed.checked||=changed;toggle();
  if(f.transfer.checked||f.changed.checked)host.querySelector('[data-academic]').open=true;
@@ -99,7 +100,7 @@ form.onsubmit=e=>{
  const profile={school:f.campus.value,major:f.major.value,year:f.year.value,semesters:f.semesters.value,transfer:f.transfer.checked,changed:f.changed.checked,level:f.level.value,changeYear:f.changeYear.value};
  if(entries.some(r=>r.origin==='transfer'&&!profile.transfer||r.origin==='major'&&!profile.changed))throw Error('과목의 이전 소속과 학적 변경 선택을 확인하세요.');
  const result=historyFile(profile,entries);
- window.historyDraft={file:new File([result.text],'입력한 이수이력.txt',{type:'text/plain'}),conditional:result.conditional,route:[profile.transfer?'편입':'',profile.changed?'전과':''].filter(Boolean).join('·')};
+ window.historyDraft={file:new File([result.text,...(profile.school.trim()==='서울대학교'?snuEvidence.map(s=>'\n'+s):[])],'입력한 이수이력.txt',{type:'text/plain'}),conditional:result.conditional,route:[profile.transfer?'편입':'',profile.changed?'전과':''].filter(Boolean).join('·')};
  basis.hidden=false;basis.textContent=[profile.school+' '+profile.major+' · '+profile.year+'학년도 기준','취득·인정 '+result.total+'학점',...result.decisions,result.conditional?'학적 변경 요건과 인정 여부를 확인 중인 항목이 있어 졸업 시점은 조건부입니다.':''].filter(Boolean).join(' / ');
  note.textContent='';calculate();
  }catch(err){note.textContent=err.message;if(/코드|인정|이전 소속/.test(err.message))rows.querySelectorAll('details').forEach(d=>d.open=true)}

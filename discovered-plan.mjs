@@ -175,8 +175,8 @@ function times(raw){
  }
  return {meetings,slots};
 }
-export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
- const snu=profile.domain==='snu.ac.kr'&&profile.major==='경영학과'?snuBusiness(profile,transcript):null;
+export function makeDiscoveryPlan(profile,data,transcript,now=new Date(),answers={}){
+ const snu=profile.domain==='snu.ac.kr'&&profile.major==='경영학과'?snuBusiness(profile,transcript,answers,now):null;
  if(snu)data={...data,rules:snu.rules,note:snu.year+'학번 졸업기준 · 서울대 경영대학 공식 학번별 표 적용'};
  const {rows,flags}=snu??history(transcript),initial=rows.slice(),terms=[],seen=new Set(rows.map(r=>courseKey(r.title)));
  for(const r of snu?.pending??[])seen.add(courseKey(r.title));
@@ -254,6 +254,32 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
   if(selected.length)terms.push({label:y+'년 '+['','1학기','여름 계절학기','2학기','겨울 계절학기'][season],rows:selected,load,future:!actual.length});
   if(starting.length&&audit().every(r=>!r.missing))break;
  }
+ let nextPlan;
+ if(snu){
+  const {target}=snu,label=target.year+'년 '+target.season;
+  const sectionSet=candidates.filter(r=>r.year===target.year&&r.season===target.season);
+  const confirmed=[],projected=initial.slice(),occupied=[];
+  const key=r=>r.code||courseKey(r.title);
+  for(const pending of snu.pending){
+   if(!projected.some(r=>key(r)===key(pending)))projected.push({...pending,hours:Number(pending.hours)});
+  }
+  const taken=new Set(projected.map(r=>courseKey(r.title)));
+  let credits=0;
+  const deficit=items=>data.rules.reduce((total,r)=>{const n=r.count(items,1);return total+(n===null?0:Math.max(0,r.goal-n))},0);
+  while(credits<18){
+   let pick,best=0;
+   const before=deficit(projected);
+   for(const r of sectionSet){
+    if(taken.has(courseKey(r.title))||!r.hours||credits+r.hours>18||r.slots.some(([d,k,a,b])=>occupied.some(([day,kind,start,end])=>day===d&&(kind!==k||a<end&&start<b))))continue;
+    const gain=before-deficit([...projected,r]);
+    if(gain>best){pick=r;best=gain}
+   }
+   if(!pick)break;
+   confirmed.push(pick);projected.push(pick);taken.add(courseKey(pick.title));credits+=pick.hours;occupied.push(...pick.slots);
+  }
+  const unmet=data.rules.map(r=>({name:r.name,amount:r.count(projected,1),goal:r.goal,unit:r.unit})).filter(r=>r.amount===null||r.amount<r.goal);
+  nextPlan={...target,label,confirmed,unmet,pending:snu.pending.map(r=>r.title),available:sectionSet.length,eligible:!unmet.length&&!flags.length};
+ }
  const offerings=new Map();
  for(const r of candidates){
   const label=r.year+'년 '+r.season;
@@ -264,14 +290,14 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
  const base={track:{route:'discovery'},starting,confirmedOnly:Boolean(snu),pending:(snu?.pending??initial.filter(r=>r.pending)).map(r=>r.title)};
  const cited=[...(data.termLimits??[]).map(r=>['학기별 최소 신청학점',r.url]),...data.rules.map(r=>['학번별 이수 근거',r.url]),...terms.flatMap(t=>t.rows.map(r=>['분반 공지',r.url])),...data.sources.map(([kind,url])=>[kind==='rule'?'조회한 공식 학사자료':'조회한 공식 수업자료',url])];
  const urls=new Set(),sources=cited.filter(([,url])=>!urls.has(url)&&urls.add(url)).slice(0,10);
- return {school:'DISCOVERY',schoolName:profile.school,major:profile.major,cohort:profile.cohort,source:'학교 공식 홈페이지 자동 조회',at:now.toISOString(),checks:[note,data.note,...(data.termLimits??[]).map(r=>'최종학기 최소 '+r.final+'학점 · 직전학기 최소 '+r.previous+'학점'),'학기당 계획 상한 정규 18학점·계절 6학점','필수과목·선수과목·인증·등록학기 등 전체 규정 확인 전에는 졸업일 미확정'],unclear:[...new Set(flags)],sources,discovery:{ruleCount:starting.length,sectionCount:candidates.length,offerings:Object.fromEntries(offerings),notices:data.notices??[],samples:[...candidates].sort((a,b)=>b.year-a.year||b.seasonKey-a.seasonKey).slice(0,20),proof:starting.map(r=>r.evidence),note},paths:{ideal:{...base,terms,missing,end:null,graduation:starting.some(r=>r.name==='총학점')&&starting.some(r=>r.name==='전공'||r.name.startsWith('전공필수'))&&!missing.length&&!flags.length?(terms.at(-1)?.label??'현재')+' · 확인 요건 충족 예상':'졸업 시점 미확정'},open:{...base,terms:[],missing:starting.filter(r=>r.missing),end:null,graduation:'잔여석 미확인'}},delta:null};
+ return {snuDetails:snu?{...snu.supplementary,nextPlan}:undefined,school:'DISCOVERY',schoolName:profile.school,major:profile.major,cohort:profile.cohort,source:'학교 공식 홈페이지 자동 조회',at:now.toISOString(),checks:[note,data.note,...(data.termLimits??[]).map(r=>'최종학기 최소 '+r.final+'학점 · 직전학기 최소 '+r.previous+'학점'),'학기당 계획 상한 정규 18학점·계절 6학점','필수과목·선수과목·인증·등록학기 등 전체 규정 확인 전에는 졸업일 미확정'],unclear:[...new Set(flags)],sources,discovery:{ruleCount:starting.length,sectionCount:candidates.length,offerings:Object.fromEntries(offerings),notices:data.notices??[],samples:[...candidates].sort((a,b)=>b.year-a.year||b.seasonKey-a.seasonKey).slice(0,20),proof:starting.map(r=>r.evidence),note},paths:{ideal:{...base,terms,missing,end:null,graduation:snu?(nextPlan.eligible?nextPlan.label+' · 등록·통과 시 졸업요건 충족 예상':'졸업 시점 미확정'):starting.some(r=>r.name==='총학점')&&starting.some(r=>r.name==='전공'||r.name.startsWith('전공필수'))&&!missing.length&&!flags.length?(terms.at(-1)?.label??'현재')+' · 확인 요건 충족 예상':'졸업 시점 미확정'},open:{...base,terms:[],missing:starting.filter(r=>r.missing),end:null,graduation:'잔여석 미확인'}},delta:null};
 }
-export async function discoverPlan(text,selected,cohort,historyRoute){
+export async function discoverPlan(text,selected,cohort,historyRoute,answers={}){
  const profile=identifyCampus(text,selected,cohort);if(historyRoute)profile.historyRoute=historyRoute;else if(/(?:복수|부|다중|교직)전공\s*[:：]\s*(?!없음|해당없음|미선택)[가-힣]{2,}/.test(text))profile.historyRoute='다전공';
  if(profile.domain==='snu.ac.kr'&&profile.major==='경영학과'&&snuBusiness(profile,text)){
   let data;
   try{data=await lookup(profile)}catch{data={sections:publishedSections(profile.domain,profile.major).records,sources:[],rules:[]}}
-  return makeDiscoveryPlan(profile,data,text);
+  return makeDiscoveryPlan(profile,data,text,new Date(),answers);
  }
  history(text);
  return makeDiscoveryPlan(profile,await lookup(profile),text);

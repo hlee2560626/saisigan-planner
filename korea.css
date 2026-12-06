@@ -120,3 +120,10 @@ main section,#generalWorkspace section{border:1px solid var(--line);border-radiu
 .period-grid th,.period-grid td{border:1px solid #dadfdc;padding:.35rem .15rem;text-align:center;overflow-wrap:anywhere}
 .period-grid th:first-child{width:2.5rem}.period-grid td:not(:empty){background:#e3efe9}
 .official-proof a{display:block;margin:.7rem 0;line-height:1.5}
+
+.snu-next {padding:1rem 1.25rem;border:1px solid #cfdfdb;border-radius:1rem;margin-bottom:1rem;background:white}
+.snu-next h3,.snu-next h4 {margin:.4rem 0 .7rem}
+.snu-next details,.snu-next form {margin-top:.8rem}
+.snu-next fieldset {margin:.6rem 0;padding:.6rem;border:1px solid #d8e4e1;border-radius:.6rem}
+.snu-next label {display:block;margin:.5rem 0}
+.snu-next input:not([type=checkbox]),.snu-next select {display:block;max-width:100%;width:min(100%,23rem);padding:.45rem}
