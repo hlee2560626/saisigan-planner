@@ -1,0 +1,32 @@
+name: Refresh SNU official catalog
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 */6 * * *'
+permissions:
+  contents: write
+concurrency: snu-official-catalog
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install xlrd playwright
+      - run: python -m playwright install chromium --with-deps
+      - run: python feed/refresh-snu.py --out /tmp/snu-catalog.json
+      - name: Publish only a validated catalog
+        run: |
+          if git ls-remote --exit-code --heads origin snu-feed; then
+            git fetch origin snu-feed
+            git switch -C snu-feed FETCH_HEAD
+          else
+            git switch --orphan snu-feed
+          fi
+          cp /tmp/snu-catalog.json snu-catalog.json
+          git add snu-catalog.json
+          git -c user.name='Saisigan Planner' -c user.email='noreply@users.noreply.github.com' commit -m 'Refresh official SNU section counts'
+          git push origin HEAD:refs/heads/snu-feed

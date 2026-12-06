@@ -229,6 +229,7 @@ function renderSnu(host,{questions,waivable,nextPlan}){
  if(nextPlan.pending.length)add(panel,'p','이번 학기 통과 가정 · '+nextPlan.pending.join(', '));
  for(const r of nextPlan.confirmed)add(panel,'p',r.title+' · '+r.section+'분반 · '+r.hours+'학점 · '+r.when);
  if(!nextPlan.available)add(panel,'p','이 학기의 공식 개설 분반을 확인하지 못했습니다. 아래 과목과 영역은 수강신청 때 확인할 대상입니다.');
+ if(nextPlan.catalogPlan)renderCatalogPlan(panel,nextPlan.catalogPlan,file,saved);
  if(nextPlan.strategyComparison){
   const {rows,without}=nextPlan.strategyComparison;
   const panelDetails=add(panel,'details','');
@@ -297,4 +298,46 @@ function renderSnu(host,{questions,waivable,nextPlan}){
  if(questions.length||waivable.length){const button=add(form,'button','입력한 내용으로 다시 계산');button.type='submit'}
  form.onsubmit=e=>{e.preventDefault();snuInputs.set(file,updates);calculate()};
  if(Object.keys(saved).length){const reset=add(form,'button','추가 입력 지우고 다시 확인');reset.type='button';reset.onclick=()=>{snuInputs.delete(file);calculate()}}
+}
+
+function renderCatalogPlan(panel,plan,file,saved){
+ const section=add(panel,'section','');
+ add(section,'h4',plan.year+'년 '+plan.season+' 공식 편람 · '+(plan.current?'다음 학기 계획':'최근 학기 분반으로 미리 짜기'));
+ add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' (한국시간) 기준 · 학부 '+plan.total.toLocaleString()+'개 분반');
+ const source=add(section,'a','서울대 공식 편람');source.href=plan.source;source.target='_blank';source.rel='noopener';
+ add(section,'small','표시 여석은 편람 정원에서 편람 수강신청인원을 뺀 값입니다. 신청 기간·수강반 제한·승인은 학교에서 확인하세요.');
+ const update=patch=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate()};
+ const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});
+ add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
+ if(plan.blocked.length){
+  const old=new Set(plan.baseline.map(r=>r.key)),current=new Set(plan.selected.map(r=>r.key));
+  const names=arr=>arr.map(r=>r.title+' '+r.section).join(', ')||'없음';
+  add(section,'p','마감 전 '+(plan.baselineEligible?'한 학기 충족 예상':'충족 미확인')+' → 변경 후 '+(plan.eligible?'한 학기 충족 예상':'충족 미확인'));
+  add(section,'p','빠진 분반 · '+names(plan.baseline.filter(r=>!current.has(r.key))));
+  add(section,'p','새로 배치 · '+names(plan.selected.filter(r=>!old.has(r.key))));
+  const reset=add(section,'button','마감 가정 모두 해제');reset.type='button';reset.onclick=()=>update({closedSections:[]});
+ }
+ renderTimetable(add(section,'div',''),plan.selected,'요일별 시간표');
+ for(const r of plan.selected){
+  const p=add(section,'p',r.title+' '+r.section+' · '+r.instructor+' · '+r.when+' · 여석 '+(r.seats??'미확인')+' ');
+  const close=add(p,'button','마감으로 보고 다시 짜기');close.type='button';close.onclick=()=>update({closedSections:[...new Set([...plan.blocked,r.key])]});
+  if(r.note){const detail=add(section,'details','');add(detail,'summary',r.title+' 수강 유의사항');add(detail,'p',r.note)}
+ }
+ if(plan.unmet.length)add(section,'p','남은 요건 · '+plan.unmet.map(r=>r.name+' '+(r.missing===null?'확인 필요':r.missing+r.unit)).join(', '));
+ if(plan.limited)add(section,'small','탐색한 조합 중 가장 많이 충족한 결과입니다. 다른 조합이 가능할 수 있습니다.');
+ const browse=add(section,'details','');add(browse,'summary','남은 요건별 전체 후보 분반');
+ const select=add(browse,'select','');select.setAttribute('aria-label','졸업요건 선택');
+ const lookup=new Map(plan.offerings.map(r=>[r.key,r]));
+ for(const [i,g] of plan.groups.entries())select.add(new Option(g.name+' ('+g.keys.length+')',i));
+ const filter=add(browse,'input','');filter.placeholder='과목명 또는 과목번호';filter.setAttribute('aria-label',filter.placeholder);
+ const result=add(browse,'div',''),more=add(browse,'button','더 보기');more.type='button';let limit=25;
+ function show(){
+  result.replaceChildren();
+  const keys=plan.groups[select.value]?.keys||[],q=filter.value.trim().toLowerCase();
+  const records=keys.map(k=>lookup.get(k)).filter(r=>(r.code+r.title).toLowerCase().includes(q));
+  if(!records.length)add(result,'p','이 요건에 연결된 분반을 찾지 못했습니다.');
+  for(const r of records.slice(0,limit))add(result,'p',r.title+' '+r.section+' · '+r.instructor+' · '+(r.when||'시간 미정')+' · '+(r.seats===null?'여석 미확인':'여석 '+r.seats+'명')+(r.note?' · '+r.note:''));
+  more.hidden=records.length<=limit;
+ }
+ select.onchange=filter.oninput=()=>{limit=25;show()};more.onclick=()=>{limit+=25;show()};browse.ontoggle=()=>{if(browse.open)show()};
 }

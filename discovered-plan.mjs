@@ -1,3 +1,5 @@
+import {planSnuSemester} from './snu-semester.mjs';
+import {getSnuFeed} from './snu-feed.mjs';
 import {strategySections} from './snu-strategy-sections.mjs';
 import {mergeSections,publishedSections} from './official-section-sheets.mjs';
 import {snuBusiness} from './snu-business.mjs';
@@ -281,7 +283,16 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date(),answers
   }
   const unmet=data.rules.map(r=>({name:r.name,amount:r.count(projected,1),goal:r.goal,unit:r.unit})).filter(r=>r.amount===null||r.amount<r.goal);
   nextPlan={...target,label,confirmed,unmet,pending:snu.pending.map(r=>r.title),available:sectionSet.length,eligible:!unmet.length&&!flags.length};
-  if(!beforeNext.some(r=>r.code==='251.424'||courseKey(r.title)===courseKey('경영전략'))&&!sectionSet.some(r=>r.code==='251.424')){
+  if(data.snuFeed){
+   const catalog=data.snuFeed.catalog;
+   const blocked=Array.isArray(answers.closedSections)&&answers.closedTerm===catalog.year+catalog.season?answers.closedSections:[];
+   const spec={...data.snuFeed,cohort:snu.year,history:beforeNext,rules:data.rules,flags,times,allowClosed:answers.seatMode==='ideal'};
+   const basePlan=planSnuSemester(spec);
+   const revised=blocked.length?planSnuSemester({...spec,blocked,preferred:basePlan.selected.map(r=>r.key)}):basePlan;
+   const current=target.year===catalog.year&&target.season===catalog.season;
+   nextPlan.catalogPlan={...revised,current,blocked,baseline:basePlan.selected,baselineEligible:basePlan.eligible};
+   if(current){nextPlan.available=catalog.rows.length;nextPlan.confirmed=revised.selected;nextPlan.eligible=revised.eligible;nextPlan.unmet=revised.unmet.map(u=>{const rule=data.rules.find(r=>r.name===u.name);return {...u,amount:u.missing===null?null:rule.goal-u.missing,goal:rule.goal}})}
+  }else if(!beforeNext.some(r=>r.code==='251.424'||courseKey(r.title)===courseKey('경영전략'))&&!sectionSet.some(r=>r.code==='251.424')){
    const other=confirmed.filter(r=>r.code!=='251.424'&&r.title!=='경영전략');
    const check=items=>data.rules.filter(r=>{const amount=r.count(items,1);return amount===null||amount<r.goal}).map(r=>r.name);
    const common=[...beforeNext,...other];
@@ -305,13 +316,12 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date(),answers
  const base={track:{route:'discovery'},starting,confirmedOnly:Boolean(snu),pending:(snu?.pending??initial.filter(r=>r.pending)).map(r=>r.title)};
  const cited=[...(data.termLimits??[]).map(r=>['학기별 최소 신청학점',r.url]),...data.rules.map(r=>['학번별 이수 근거',r.url]),...terms.flatMap(t=>t.rows.map(r=>['분반 공지',r.url])),...data.sources.map(([kind,url])=>[kind==='rule'?'조회한 공식 학사자료':'조회한 공식 수업자료',url])];
  const urls=new Set(),sources=cited.filter(([,url])=>!urls.has(url)&&urls.add(url)).slice(0,10);
- return {snuDetails:snu?{...snu.supplementary,nextPlan}:undefined,school:'DISCOVERY',schoolName:profile.school,major:profile.major,cohort:profile.cohort,source:'학교 공식 홈페이지 자동 조회',at:now.toISOString(),checks:[note,data.note,...(data.termLimits??[]).map(r=>'최종학기 최소 '+r.final+'학점 · 직전학기 최소 '+r.previous+'학점'),'학기당 계획 상한 정규 18학점·계절 6학점','필수과목·선수과목·인증·등록학기 등 전체 규정 확인 전에는 졸업일 미확정'],unclear:[...new Set(flags)],sources,discovery:{ruleCount:starting.length,sectionCount:candidates.length,offerings:Object.fromEntries(offerings),notices:data.notices??[],samples:[...candidates].sort((a,b)=>b.year-a.year||b.seasonKey-a.seasonKey).slice(0,20),proof:starting.map(r=>r.evidence),note},paths:{ideal:{...base,terms,missing,end:null,graduation:snu?(nextPlan.eligible?nextPlan.label+' · 등록·통과 시 졸업요건 충족 예상':'졸업 시점 미확정'):starting.some(r=>r.name==='총학점')&&starting.some(r=>r.name==='전공'||r.name.startsWith('전공필수'))&&!missing.length&&!flags.length?(terms.at(-1)?.label??'현재')+' · 확인 요건 충족 예상':'졸업 시점 미확정'},open:{...base,terms:[],missing:starting.filter(r=>r.missing),end:null,graduation:'잔여석 미확인'}},delta:null};
+ return {snuDetails:snu?{...snu.supplementary,nextPlan}:undefined,school:'DISCOVERY',schoolName:profile.school,major:profile.major,cohort:profile.cohort,source:'학교 공식 홈페이지 자동 조회',at:now.toISOString(),checks:[note,data.note,...(data.termLimits??[]).map(r=>'최종학기 최소 '+r.final+'학점 · 직전학기 최소 '+r.previous+'학점'),'학기당 계획 상한 정규 18학점·계절 6학점','필수과목·선수과목·인증·등록학기 등 전체 규정 확인 전에는 졸업일 미확정'],unclear:[...new Set(flags)],sources,discovery:{ruleCount:starting.length,sectionCount:candidates.length,offerings:Object.fromEntries(offerings),notices:data.notices??[],samples:[...candidates].sort((a,b)=>b.year-a.year||b.seasonKey-a.seasonKey).slice(0,20),proof:starting.map(r=>r.evidence),note},paths:{ideal:{...base,terms,missing,end:null,graduation:snu?(nextPlan.eligible?nextPlan.label+' · 등록·통과 시 졸업요건 충족 예상':'졸업 시점 미확정'):starting.some(r=>r.name==='총학점')&&starting.some(r=>r.name==='전공'||r.name.startsWith('전공필수'))&&!missing.length&&!flags.length?(terms.at(-1)?.label??'현재')+' · 확인 요건 충족 예상':'졸업 시점 미확정'},open:{...base,terms:[],missing:starting.filter(r=>r.missing),end:null,graduation:nextPlan?.catalogPlan?.current&&!nextPlan.catalogPlan.allowClosed?(nextPlan.eligible?nextPlan.label+' · 등록·통과 시 졸업요건 충족 예상':'한 학기 충족 미확인'):'잔여석 미확인'}},delta:null};
 }
 export async function discoverPlan(text,selected,cohort,historyRoute,answers={}){
  const profile=identifyCampus(text,selected,cohort);if(historyRoute)profile.historyRoute=historyRoute;else if(/(?:복수|부|다중|교직)전공\s*[:：]\s*(?!없음|해당없음|미선택)[가-힣]{2,}/.test(text))profile.historyRoute='다전공';
  if(profile.domain==='snu.ac.kr'&&profile.major==='경영학과'&&snuBusiness(profile,text)){
-  let data;
-  try{data=await lookup(profile)}catch{data={sections:publishedSections(profile.domain,profile.major).records,sources:[],rules:[]}}
+  const data={sections:publishedSections(profile.domain,profile.major).records,sources:[],rules:[],snuFeed:await getSnuFeed()};
   return makeDiscoveryPlan(profile,data,text,new Date(),answers);
  }
  history(text);
