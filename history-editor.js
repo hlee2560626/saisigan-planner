@@ -1,10 +1,10 @@
 import {historyFile,parseHistoryRows} from './academic-history.mjs';
 const host=document.getElementById('historyEditor'),basis=document.getElementById('historyBasis'),upload=document.getElementById('historyUpload');
 host.innerHTML=`<form><div class="tree-grid"><label>현재 대학<input name="campus" required placeholder="예: 서울대학교"></label>
-<label>현재 학과·전공<input name="major" required placeholder="예: 경영학과"></label><label>교육과정 기준 연도<input name="year" type="number" min="1900" max="2100" required placeholder="예: 2023"></label>
+<label>현재 학과·전공<input name="major" required placeholder="예: 경영학과"></label><label>입학연도 (학번)<input name="year" type="number" min="1900" max="2100" required placeholder="예: 2023"></label>
 </div><details data-academic><summary>편입·전과 및 등록 학기</summary><label>현재 대학 등록 학기 수 (선택)<input name="semesters" type="number" min="0" max="40"></label>
 <fieldset><legend>해당하는 학적 변경</legend><label><input type="checkbox" name="transfer"> 편입</label> <label><input type="checkbox" name="changed"> 전과</label>
-<label hidden data-level>편입학년<select name="level"><option value="">선택</option><option>2</option><option>3</option><option>4</option></select></label></fieldset></details>
+<label hidden data-change-year>편입·전과한 연도<input name="changeYear" type="number" min="1900" max="2100"></label><label hidden data-level>편입학년<select name="level"><option value="">선택</option><option>2</option><option>3</option><option>4</option></select></label></fieldset></details>
 
 <details data-review hidden><summary>판독한 원문 확인</summary><pre></pre></details>
 <div data-rows></div><div class="history-actions"><button type="button" data-add>과목 추가</button><label class="import-history">성적표에서 과목 가져오기<input name="original" type="file" accept=".pdf,.txt"></label></div>
@@ -32,7 +32,7 @@ function row(d={}){
  const box=document.createElement('fieldset');rows.append(box);
  const legend=document.createElement('legend');legend.textContent='과목 이력';box.append(legend);
  const grid=document.createElement('div');grid.className='tree-grid';box.append(grid);
- const origin=field(grid,'수강 당시 소속','origin',[['current','현재 학교·전공'],['transfer','편입 전 학교'],['major','전과 전 학과']],d.origin||'current');
+ const origin=field(grid,'수강 당시 소속','origin',[['unconfirmed','소속 선택'],['current','현재 학교·전공'],['transfer','편입 전 학교'],['major','전과 전 학과']],d.origin||'current');
  field(grid,'이전 학교·학과명 (선택)','from',null);
  field(grid,'과목명','title',null,d.title).required=true;
  field(grid,'과목코드','code',null,d.code);
@@ -60,22 +60,23 @@ function row(d={}){
  origin.onchange=()=>{decision.value='pending';if(origin.value==='transfer')f.transfer.checked=true;if(origin.value==='major')f.changed.checked=true;toggle();if(origin.value!=='current')host.querySelector('[data-academic]').open=true;display()};decision.onchange=display;display();
  const del=document.createElement('button');del.type='button';del.textContent='이 과목 삭제';del.onclick=()=>{box.remove();invalidate()};box.append(del);
 }
-function toggle(){host.querySelector('[data-level]').hidden=!f.transfer.checked}
-f.transfer.onchange=toggle;
+function toggle(){host.querySelector('[data-change-year]').hidden=!(f.transfer.checked||f.changed.checked);host.querySelector('[data-level]').hidden=!f.transfer.checked}
+f.transfer.onchange=f.changed.onchange=toggle;
 form.oninput=()=>{invalidate();note.textContent=''};
 host.querySelector('[data-add]').onclick=()=>{row();invalidate();rows.lastChild.querySelector('[data-key=title]').focus()};
 function importText(text){
- const transfer=/(?:[23]\s*학년\s*편입|편입학|전적대|입학구분\s*[:：]\s*편입)/.test(text),changed=/전과|이전\s*(?:전공|학과)\s*[:：]/.test(text);
+ const transfer=/(?:[23]\s*학년\s*편입|편입학|편입생|학사편입|일반편입|전적대|입학구분\s*[:：]\s*편입)/.test(text),changed=/전과|이전\s*(?:전공|학과)\s*[:：]/.test(text);
  f.transfer.checked||=transfer;f.changed.checked||=changed;toggle();
  if(f.transfer.checked||f.changed.checked)host.querySelector('[data-academic]').open=true;
  if(!f.campus.value)f.campus.value=text.match(/(?:^|\n)\s*([가-힣]+대학교|한국과학기술원|George Mason University)\s*(?:\n|$)/i)?.[1]||'';
  if(!f.major.value)f.major.value=text.match(/(?:현재 전공|주전공|학과|Major)\s*[:：]\s*([^\n]+)/i)?.[1]?.trim()||'';
  f.year.value||=text.match(/(?:학번|입학연도|적용 교육과정 연도)\s*[:：]?\s*(20\d\d)/)?.[1]||'';
  f.semesters.value||=text.match(/(?:등록학기|등록횟수)\s*[:：]\s*(\d+)/)?.[1]||'';
+ f.changeYear.value||=text.match(/(?:학적변동|편입|전과)(?:연도|일자)\s*[:：]\s*(20\d{2})/)?.[1]||'';
  f.level.value||=text.match(/([23])\s*학년\s*편입/)?.[1]||'';
  const parsed=parseHistoryRows(text);
  if(rows.children.length===1&&!rows.querySelector('[data-key=title]').value)rows.replaceChildren();
- for(const r of parsed.rows)row({...r,origin:f.transfer.checked?'transfer':f.changed.checked?'major':'current'});
+ for(const r of parsed.rows)row({...r,origin:f.transfer.checked||f.changed.checked?'unconfirmed':'current'});
  if(!rows.children.length)row();
  host.querySelector('pre').textContent=text;host.querySelector('[data-review]').hidden=false;
  host.querySelector('[data-verify]').hidden=false;f.verified.required=true;f.verified.checked=false;
@@ -95,7 +96,7 @@ form.onsubmit=e=>{
  e.preventDefault();invalidate();
  try{
  const entries=[...rows.children].map(box=>Object.fromEntries([...box.querySelectorAll('[data-key]')].map(c=>[c.dataset.key,c.value.trim()])));
- const profile={school:f.campus.value,major:f.major.value,year:f.year.value,semesters:f.semesters.value,transfer:f.transfer.checked,changed:f.changed.checked,level:f.level.value};
+ const profile={school:f.campus.value,major:f.major.value,year:f.year.value,semesters:f.semesters.value,transfer:f.transfer.checked,changed:f.changed.checked,level:f.level.value,changeYear:f.changeYear.value};
  if(entries.some(r=>r.origin==='transfer'&&!profile.transfer||r.origin==='major'&&!profile.changed))throw Error('과목의 이전 소속과 학적 변경 선택을 확인하세요.');
  const result=historyFile(profile,entries);
  window.historyDraft={file:new File([result.text],'입력한 이수이력.txt',{type:'text/plain'}),conditional:result.conditional,route:[profile.transfer?'편입':'',profile.changed?'전과':''].filter(Boolean).join('·')};

@@ -121,6 +121,7 @@ function audit(rows,offset,cohort){
  const result=[];
  const add=(name,amount,goal,unit='학점')=>result.push({name,amount,goal,unit,missing:Math.max(0,goal-amount)});
  add('전공기초',sum(rows,base),14);add('지정 전공필수',sum(rows,req),24);
+ add('전공기초 지정 5과목',basic.filter(n=>rows.some(r=>base(r)&&key(r.title)===key(n))).length,5,'과목');
  add('전공필수 지정 8과목',required.filter(n=>rows.some(r=>req(r)&&key(r.title)===key(n))).length,8,'과목');
  add('전공 이수 합계 (전공필수 포함)',sum(rows,r=>req(r)||(!base(r)&&/^(전공|전선|전필)/.test(r.category))),66);
  const designated=cohort===2015?common.filter(n=>!n.startsWith('컴퓨팅')):common;

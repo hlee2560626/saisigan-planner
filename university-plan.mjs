@@ -8,7 +8,7 @@ import {discoverPlan} from './discovered-plan.mjs';
 const schools={HANSEO:/한서\s*대학교|Hanseo University/i,CAU:/중앙\s*대학교|Chung[ -]?Ang University/i,KNOU:/한국\s*방송\s*통신\s*대|Korea National Open University|\bKNOU\b/i,KAIST:/한국\s*과학\s*기술원|카이스트|\bKAIST\b|Korea Advanced Institute of Science/i,KOREATECH:/한국\s*기술\s*교육\s*대|코리아텍|\bKOREATECH\b|Korea University of Technology and Education/i,GMU:/조지\s*메이슨|George Mason University|\bGMU\b/i};
 export async function universityPlan(input,programs){
  const text=(await readTranscriptText(input)).normalize('NFKC');
- if(!input.reviewedHistory&&/(?:[23]\s*학년\s*편입|편입(?:학년|학|생)|(?:입학구분|학적변동)\s*[:：]\s*(?:편입|전과)|전과\s*(?:전공|일자|학과|승인|전\s*학과|후\s*학과)|전적대(?:학)?\s*[:：]|^\s*전과\s*$|^\s*이전\s*(?:전공|학과)\s*[:：])/m.test(text)){
+ if(!input.reviewedHistory&&/(?:[23]\s*학년\s*편입|편입(?:학년|학|생)|학사편입|일반편입|전과생|(?:입학구분|학적변동)\s*[:：]\s*(?:편입|전과)|전과\s*(?:전공|일자|학과|승인|전\s*학과|후\s*학과)|전적대(?:학)?\s*[:：]|^\s*전과\s*$|^\s*이전\s*(?:전공|학과)\s*[:：])/m.test(text)){
   return {historyReview:true,text};
  }
  const matches=Object.keys(schools).filter(k=>schools[k].test(text));
@@ -18,12 +18,7 @@ export async function universityPlan(input,programs){
  const school=matches[0]??hint;
  const cohort=Number(text.match(/(?:학\s*번|입학\s*[연년]도|Student\s*(?:ID|No\.?)|Admission Year)\s*[:：#]?\s*(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
  const route=['편입','전과','편입·전과'].includes(input.historyRoute)?input.historyRoute:null;
- if(route&&school&&!['KNOU','GMU'].includes(school)){
-  try{
-   const specialized=await discoverPlan(text,null,cohort,route);
-   if(specialized.discovery.ruleCount&&specialized.discovery.sectionCount)return specialized;
-  }catch{/* The declared course equivalencies still feed the provisional department plan. */}
- }
+ if(route&&school&&school!=='GMU'&&(school!=='KNOU'||route!=='편입'))return discoverPlan(text,null,cohort,route);
  if(!school||input.school&&input.school!=='auto'&&!schools[input.school])return discoverPlan(text,input.school,cohort,route);
  try{
  if(school==='HANSEO')return hanseoPlan(text,cohort);

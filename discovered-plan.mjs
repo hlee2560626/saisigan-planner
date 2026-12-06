@@ -1,4 +1,5 @@
 import {mergeSections,publishedSections} from './official-section-sheets.mjs';
+import {snuBusiness} from './snu-business.mjs';
 import {recognizedCredits} from './academic-history.mjs';
 import {ask} from './transcript.mjs';
 
@@ -175,7 +176,10 @@ function times(raw){
  return {meetings,slots};
 }
 export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
- const {rows,flags}=history(transcript),initial=rows.slice(),terms=[],seen=new Set(rows.map(r=>courseKey(r.title)));
+ const snu=profile.domain==='snu.ac.kr'&&profile.major==='경영학과'?snuBusiness(profile,transcript):null;
+ if(snu)data={...data,rules:snu.rules,note:snu.year+'학번 졸업기준 · 서울대 경영대학 공식 학번별 표 적용'};
+ const {rows,flags}=snu??history(transcript),initial=rows.slice(),terms=[],seen=new Set(rows.map(r=>courseKey(r.title)));
+ for(const r of snu?.pending??[])seen.add(courseKey(r.title));
  const breadth=r=>r.area||r.title.match(/[1-9]영역/)?.[0];
  const areaCount=items=>new Set(items.filter(r=>category(r.category)==='교양선택').map(breadth).filter(Boolean)).size;
  const recorded=pattern=>{
@@ -194,6 +198,7 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
  }
  let projectedSemesters=0;
  function progress(rule){
+  if(rule.count)return rule.count(rows,projectedSemesters);
   if(rule.title)return Number(rows.some(r=>courseKey(r.title)===courseKey(rule.title)));
   if(rule.unit==='조건')return null;
   if(rule.unit==='학기')return enrolled===null?null:enrolled+projectedSemesters;
@@ -205,7 +210,8 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
  }
  const audit=()=>data.rules.map(rule=>{
   const amount=progress(rule);
-  return {...rule,unit:rule.unit??'학점',amount,missing:Math.max(0,rule.goal-(amount??0))};
+  const {count,...fields}=rule;
+  return {...fields,unit:rule.unit??'학점',amount,missing:Math.max(0,rule.goal-(amount??0))};
  });
  const starting=audit(),month=now.getMonth()+1;
  const year=now.getFullYear(),first=month<=2?1:month<=6?2:month<=8?3:4;
@@ -233,7 +239,7 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
    let best,score=0;
    for(const r of pool){
     if(seen.has(courseKey(r.title))||load+r.hours>cap||r.slots.some(([d,k,a,b])=>slots.some(([od,ok,oa,ob])=>d===od&&(k!==ok||a<ob&&oa<b))))continue;
-    const gain=remaining.reduce((v,x)=>v+(x.title?Number(courseKey(r.title)===courseKey(x.title)):x.unit==='영역'?Number(x.name!=='균형교양 영역 수'&&areaCount([...rows,r])>areaCount(rows)):x.name==='총학점'||category(r.category).startsWith(x.name)?Math.min(x.missing,r.hours):0),0);
+    const gain=snu?remaining.reduce((v,x)=>{const rule=data.rules.find(a=>a.name===x.name);const after=rule.count([...rows,r],projectedSemesters);return v+Math.min(x.missing,Math.max(0,after-(x.amount??0)))},0):remaining.reduce((v,x)=>v+(x.title?Number(courseKey(r.title)===courseKey(x.title)):x.unit==='영역'?Number(x.name!=='균형교양 영역 수'&&areaCount([...rows,r])>areaCount(rows)):x.name==='총학점'||category(r.category).startsWith(x.name)?Math.min(x.missing,r.hours):0),0);
     const value=gain+(r.hours>0&&load<minimum?0.01:0);
     if(value>score){score=value;best=r}
    }
@@ -255,12 +261,18 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date()){
  }
  const missing=audit().filter(r=>r.missing);
  const note=!starting.length?'학번에 맞는 졸업 기준 미확인':!candidates.length?'시간·학점·분반이 확인된 개설표 미확인':missing.length?'공개 자료로 배치하지 못한 학점 있음':'공개 자료에서 확인한 학점 기준만 충족';
- const base={track:{route:'discovery'},starting,pending:initial.filter(r=>r.pending).map(r=>r.title)};
+ const base={track:{route:'discovery'},starting,pending:(snu?.pending??initial.filter(r=>r.pending)).map(r=>r.title)};
  const cited=[...(data.termLimits??[]).map(r=>['학기별 최소 신청학점',r.url]),...data.rules.map(r=>['학번별 이수 근거',r.url]),...terms.flatMap(t=>t.rows.map(r=>['분반 공지',r.url])),...data.sources.map(([kind,url])=>[kind==='rule'?'조회한 공식 학사자료':'조회한 공식 수업자료',url])];
  const urls=new Set(),sources=cited.filter(([,url])=>!urls.has(url)&&urls.add(url)).slice(0,10);
  return {school:'DISCOVERY',schoolName:profile.school,major:profile.major,cohort:profile.cohort,source:'학교 공식 홈페이지 자동 조회',at:now.toISOString(),checks:[note,data.note,...(data.termLimits??[]).map(r=>'최종학기 최소 '+r.final+'학점 · 직전학기 최소 '+r.previous+'학점'),'학기당 계획 상한 정규 18학점·계절 6학점','필수과목·선수과목·인증·등록학기 등 전체 규정 확인 전에는 졸업일 미확정'],unclear:[...new Set(flags)],sources,discovery:{ruleCount:starting.length,sectionCount:candidates.length,offerings:Object.fromEntries(offerings),notices:data.notices??[],samples:[...candidates].sort((a,b)=>b.year-a.year||b.seasonKey-a.seasonKey).slice(0,20),proof:starting.map(r=>r.evidence),note},paths:{ideal:{...base,terms,missing,end:null,graduation:starting.some(r=>r.name==='총학점')&&starting.some(r=>r.name==='전공'||r.name.startsWith('전공필수'))&&!missing.length&&!flags.length?(terms.at(-1)?.label??'현재')+' · 확인 요건 충족 예상':'졸업 시점 미확정'},open:{...base,terms:[],missing:starting.filter(r=>r.missing),end:null,graduation:'잔여석 미확인'}},delta:null};
 }
 export async function discoverPlan(text,selected,cohort,historyRoute){
- const profile=identifyCampus(text,selected,cohort);if(historyRoute)profile.historyRoute=historyRoute;else if(/(?:복수|부|다중|교직)전공\s*[:：]\s*(?!없음|해당없음|미선택)[가-힣]{2,}/.test(text))profile.historyRoute='다전공';history(text);
+ const profile=identifyCampus(text,selected,cohort);if(historyRoute)profile.historyRoute=historyRoute;else if(/(?:복수|부|다중|교직)전공\s*[:：]\s*(?!없음|해당없음|미선택)[가-힣]{2,}/.test(text))profile.historyRoute='다전공';
+ if(profile.domain==='snu.ac.kr'&&profile.major==='경영학과'&&snuBusiness(profile,text)){
+  let data;
+  try{data=await lookup(profile)}catch{data={sections:publishedSections(profile.domain,profile.major).records,sources:[],rules:[]}}
+  return makeDiscoveryPlan(profile,data,text);
+ }
+ history(text);
  return makeDiscoveryPlan(profile,await lookup(profile),text);
 }

@@ -9,10 +9,13 @@ export function historyFile(profile, rows){
  if(gmu)lines.push('Major: '+major,'Catalog Year: '+year);
  if(transfer&&school.includes('방송'))lines.push(level+'학년 편입');
  if(semesters!=='')lines.push('등록학기: '+semesters);
+ if(profile.changeYear)lines.push('학적변동연도: '+profile.changeYear);
+ if(school.replace(/\s/g,'')==='서울대학교')rows=resolveSnuAttempts(rows);
  const earned=new Map(),decisions=[],groups=new Map();
  let pending=0;
  for(const r of [...rows].sort((a,b)=>Number(a.origin!=='current')-Number(b.origin!=='current'))){
   if(!r.title.trim())throw Error('각 과목의 이름을 입력하세요.');
+  if(r.origin==='unconfirmed')throw Error(r.title+'의 수강 당시 소속을 선택하세요.');
   const prior=r.origin!=='current';
   if(prior&&['pending','denied'].includes(r.decision)){
    if(r.decision==='pending')pending++;
@@ -39,7 +42,7 @@ export function historyFile(profile, rows){
   if(r.term&&(!prior||gmu))lines.push(r.term);
   if(gmu)lines.push(r.origin==='transfer'?'Transfer Credit':'Institution Credit');
   const label=[gmu?'':r.category,code,title].filter(Boolean).join(' ');
-  if(!gmu&&['NC','NP','U'].includes(grade))continue;
+  if(!gmu&&school.replace(/\s/g,'')!=='서울대학교'&&['NC','NP','U'].includes(grade))continue;
   lines.push(label+' '+h+' '+(gmu?({'A0':'A','B0':'B','C0':'C','D0':'D','P':'S'}[grade]||grade):grade));
  }
  if(!rows.length)throw Error('이수 과목이나 인정 심사 중인 과목을 한 개 이상 입력하세요.');
@@ -60,12 +63,14 @@ export function historyFile(profile, rows){
 export function parseHistoryRows(text){
  const rows=[],rest=[];let term='';
  for(const original of text.normalize('NFKC').split(/\r?\n/)){
-  const line=original.trim();if(!line)continue;
-  if(/^(?:20\d\d\s*(?:년|학년도|-)\s*[12]\s*학기|(?:Fall|Spring|Summer) 20\d\d)$/i.test(line)){term=line;continue}
+  let line=original.trim();if(!line)continue;
+  const prefix=line.match(/^(20\d{2}\s*(?:학년도|년|[-.])\s*[12](?:\s*학기)?)\s+(.+)/);
+  if(prefix){term=prefix[1];line=prefix[2]}
+  if(/^(?:20\d\d\s*(?:년|학년도|[-.])\s*[12]\s*학기|(?:Fall|Spring|Summer) 20\d\d)$/i.test(line)){term=line;continue}
   const m=line.match(/^(.+?)\s+(\d(?:\.\d+)?)\s*(?:학점\s*)?([A-D][+0-]?|F|IP|P|S|W|U|NP|NC|수강중)(?:\s+\d\.\d+)?$/i);
   if(!m){rest.push(original);continue}
-  const name=m[1].replace(/^(전공필수|전공선택|교양필수|교양선택|전공|교양|일반선택)\s+/,'');
-  const code=name.match(/^(?:[a-z]{2,6}[ .-]?\d{3,5}[a-z]?|\d{5,7})\b/i)?.[0]||'';
+  const name=m[1].replace(/^(전공필수|전공선택|교양필수|교양선택|전필|전선|교선|교필|전공|교양|일반선택)\s+/,'');
+  const code=name.match(/^(?:M?\d{3,4}\.\d{3,6}[A-Z]?|[a-z]{2,6}[ .-]?\d{3,5}[a-z]?|\d{5,7})\b/i)?.[0]||'';
   rows.push({title:name.slice(code.length).trim()||code,code,category:m[1]===name?'':m[1].slice(0,-name.length).trim(),hours:m[2],grade:m[3]==='수강중'?'IP':m[3].toUpperCase(),term});
  }
  return {rows,rest};
@@ -74,4 +79,30 @@ export function parseHistoryRows(text){
 export function recognizedCredits(text){
  const read=label=>Number(text.match(new RegExp('^과목 미지정 '+label+'인정학점: (\\d+(?:\\.\\d+)?)$','m'))?.[1]||0);
  return {total:read(''),major:read('전공 '),general:read('교양 ')};
+}
+
+// Seoul National University retains the final graded attempt, including a failing one.
+export function resolveSnuAttempts(rows){
+ const groups=new Map(),others=[];
+ const equivalents=new Map([
+  ['251.320','M1338.003000'],['251.209','M1338.004000'],['251.103','M2171.001900']
+ ]);
+ for(const row of rows){
+  if((row.origin && row.origin!=='current')||row.grade==='W'){others.push(row);continue}
+  const id=(equivalents.get(row.code)||row.code||row.title).replace(/\s/g,'').toUpperCase();
+  if(!groups.has(id))groups.set(id,[]);
+  groups.get(id).push(row);
+ }
+ const rank=r=>{const m=r.term?.match(/(20\d{2})\D+([12])/);return m?Number(m[1])*10+Number(m[2]):null};
+ for(const attempts of groups.values()){
+  const graded=attempts.filter(r=>r.grade!=='IP');
+  if(graded.length>1&&(graded.some(r=>rank(r)===null)||new Set(graded.map(rank)).size!==graded.length))
+   throw Error(attempts[0].title+'의 재수강 순서를 확인할 수 없습니다. 직접 입력에서 각 수강 학기를 확인하세요.');
+  graded.sort((a,b)=>rank(b)-rank(a));
+  if(graded.slice(1).some(r=>rank(r)>=20061&&/^(?:A|B|S$|P$)/.test(r.grade)))
+   throw Error(attempts[0].title+'의 종전 성적이 서울대 재수강 기준(C+ 이하 또는 U)에 해당하지 않습니다. 동일·대체 과목 여부와 학교의 최종 성적 기록을 확인하세요.');
+  if(graded.length)others.push(graded[0]);
+  if(attempts.some(r=>r.grade==='IP'))others.push(attempts.find(r=>r.grade==='IP'));
+ }
+ return others;
 }
