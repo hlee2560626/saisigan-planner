@@ -52,6 +52,7 @@ action('login','submit',async()=>{
  el('schoolName').textContent=schoolName(school);
  showMailState();
 });
+el('login').querySelector('button').disabled=false;
 action('send','click',async()=>{
  const email=el('email').value;const data=await api('code',{email});if(email!==el('email').value)return;
  challenge=data.challenge;el('verify').hidden=false;el('notice').textContent='코드를 보냈습니다.';el('code').focus();

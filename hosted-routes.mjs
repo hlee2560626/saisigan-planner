@@ -13,7 +13,10 @@ export async function handle(route,input){
  if(route==='school'){
   const domain=String(input.email).toLowerCase().split('@')[1];
   const match=(await asset('universities')).find(([,ds])=>ds.some(d=>domain===d||domain?.endsWith('.'+d)));
-  return {school:match?{domain:match[1].find(d=>domain===d||domain.endsWith('.'+d)),name:match[0]}:null};
+  if(!match)return {school:null};
+  const schoolDomain=match[1].find(d=>domain===d||domain.endsWith('.'+d));
+  const local=(await asset('korean-campuses').catch(()=>[])).find(row=>row.domain===schoolDomain);
+  return {school:{domain:schoolDomain,name:local?.base||local?.name||match[0]}};
  }
  if(route==='history-text')return {text:await (await import('./browser-io.mjs')).readTranscriptText(input)};
  if(route==='university-plan')return (await import('./university-plan.mjs')).universityPlan(input,await asset('programs'));
