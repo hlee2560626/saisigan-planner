@@ -65,7 +65,7 @@ function drawTree(values){
  el('typedMajor').closest('label').hidden=treeInputs[3].value!==otherMajor;
  const name=major===otherMajor?typed:major;
  fillLevel(4,selected&&treeInputs[3].value&&name?[...(selected[5][major]??['연구','데이터 분석']),undecided]:[],focus);
- branch=selected&&treeInputs[4].value?{school:selected,major:name,focus,program:programsByName.get(name)}:null;
+ branch=selected&&treeInputs[3].value&&name?{school:selected,major:name,focus:focus||undecided,program:programsByName.get(name)}:null;
  const path=activePath().filter(Boolean).map(v=>v===otherMajor?(typed||v):v);
  el('treePath').textContent=path.join(' › ');
  el('treeNext').hidden=!branch;
@@ -78,9 +78,9 @@ function drawTree(values){
  if(currentSchool!==value||el('school').value!==value){el('school').value=value;el('school').dispatchEvent(new Event('change'))}
  configureCau(value==='CAU');
  if(value==='HANSEO')options.value={...options.value,seat:'ideal'};
- const choosing=!!zone&&!branch;
- el('kaistWorkspace').hidden=choosing||(!supported.includes(value)&&!discover);
- el('generalWorkspace').hidden=choosing||supported.includes(value)||discover;
+ el('uploadHint').textContent=branch?branch.school[2]+' · '+branch.major+' 기준으로 성적표를 확인합니다.':'성적표에서 학교·전공·학번을 읽어 수강 계획을 계산합니다.';
+ el('kaistWorkspace').hidden=!supported.includes(value)&&!discover;
+ el('generalWorkspace').hidden=supported.includes(value)||discover;
  el('genericImport').hidden=!branch||supported.includes(value)||discover;
  if(branch){
   el('treeAccount').hidden=!selected[4];el('treePortal').hidden=!selected[6];
@@ -101,16 +101,23 @@ function restoreTree(){
 function changeTree(i){
  const values=activePath().slice(0,i+1);
  if(i<3)el('typedMajor').value='';
+ if(i!==4){
  el('scenarioHost').planSubscription?.abort();el('scenarioHost').replaceChildren();el('kaistFile').value='';el('genericFile').value='';el('genericRows').replaceChildren();el('report').hidden=true;report=null;version++;
  el('status').textContent='';el('gmuFrame').replaceChildren();el('fileName').hidden=true;el('fileName').textContent='선택한 파일 없음';options.hidden=false;
+ }
  drawTree(values);
+ if(i===4&&(window.historyDraft||el("kaistFile").files.length))calculate();
  try{sessionStorage.setItem('school-tree',JSON.stringify({path:activePath(),typed:el('typedMajor').value,kind:el('schoolKinds').querySelector(':checked').value}))}catch{}
 }
 el('schoolKinds').onchange=()=>changeTree(0);
 treeInputs.forEach((s,i)=>s.onchange=()=>changeTree(i));
 el('typedMajor').oninput=()=>changeTree(3);
 el('autoSchool').onclick=()=>{treeInputs[0].value='';changeTree(0);el('kaistFile').focus()};
-el('treeUpload').onclick=()=>{(!el('kaistWorkspace').hidden?el('kaistFile'):el('genericFile')).click()};
+el('treeUpload').onclick=()=>{
+ if(el('kaistWorkspace').hidden){el('genericFile').click();return}
+ document.querySelector('[name=historyMode][value=file]').click();
+ el('kaistFile').click();
+};
 el('genericFile').onchange=async()=>{
  const file=el('genericFile').files[0],serial=++version,b=branch,out=el('genericRows');out.replaceChildren();
  if(!file||!b)return;

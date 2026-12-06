@@ -215,7 +215,7 @@
   if(!target)return;
   window.dispatchEvent(new CustomEvent('show-course-page',{detail:target[2]}));
   await select({id:target[3],name:target[2],domain:target[4],domestic:target[0]==='한국 대학',korea:target[3]==='GMU'&&target[0]==='한국 대학'});
-  if(school?.name!==target[2])return;
+  if(school?.name!==target[2]||document.getElementById('coursesPage').hidden)return;
   reset();f.query.value=detail.title;render();panel.scrollIntoView({block:'start'});
  });
  window.addEventListener('explore-school',e=>select(e.detail));

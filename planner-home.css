@@ -54,3 +54,12 @@
 #historyEditor [data-rows] details{padding:.4rem 0}
 
 #planPage{max-width:800px;margin-inline:auto}
+
+#accountDialog{width:min(460px,calc(100% - 28px));max-height:88dvh;border:1px solid var(--line);border-radius:18px;padding:0;color:var(--ink)}
+#accountDialog::backdrop{background:rgb(21 40 37 / .42)}
+.account-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 16px;border-bottom:1px solid var(--line)}
+#accountDialog iframe{display:block;width:100%;height:min(440px,65dvh);border:0}
+#gmuFrame iframe{display:block;margin:0}
+
+#kaistWorkspace:has(#gmuFrame iframe) .jump-result{display:inline-flex;align-items:center;min-height:44px;color:var(--green);font-weight:650}
+#gmuPanel:not(:has(iframe)){display:none}

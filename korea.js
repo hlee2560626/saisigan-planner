@@ -47,7 +47,12 @@ async function calculate(){
    if(result.school==='GMU'&&!result.program)result.program=branch.program;
    if(result.major&&!(result.school==='CAU'&&['경영학부','경영학부(경영학전공)'].includes(branch.major))&&result.major.replace(/[·\s]/g,'')!==branch.major.replace(/[·\s]/g,''))throw Error('선택한 학과와 성적표의 '+result.major+' 표기가 다릅니다. 학과 선택을 확인하세요.');
   }
-  if(result.school==='GMU'){const frame=document.createElement('iframe');frame.title='조지메이슨대학교 수강 계획';frame.onload=async()=>{try{const win=frame.contentWindow;if(branch?.school[3]==='GMU')win.document.getElementById('region').value=branch.school[0]==='한국 대학'?'Mason Korea':'Fairfax';win.document.querySelector('plan-options').value=options.value;win.applyPlanOptions(options.value);await win.receiveTranscript(file,result.program)}catch{if(request===version)el('status').textContent='조지메이슨대학교 계획기를 불러올 수 없습니다.'}};frame.src='./gmu-demo.html';el('gmuFrame').append(frame);options.hidden=true;el('status').textContent='조지메이슨대학교 · '+(result.year?'2023–24학년도 요람':'2023–24학년도 요람 적용 가정');return}
+  if(result.school==='GMU'){const frame=document.createElement('iframe');frame.title='조지메이슨대학교 수강 계획';frame.onload=async()=>{
+   if(!frame.isConnected||request!==version)return;
+   try{const win=frame.contentWindow;
+   const fit=()=>{if(frame.isConnected&&frame.clientWidth)frame.style.height=Math.ceil(win.document.body.getBoundingClientRect().height+2)+'px'};
+   const observer=new win.ResizeObserver(fit);observer.observe(win.document.body);fit();
+   if(branch?.school[3]==='GMU')win.document.getElementById('region').value=branch.school[0]==='한국 대학'?'Mason Korea':'Fairfax';win.document.querySelector('plan-options').value=options.value;win.applyPlanOptions(options.value);await win.receiveTranscript(file,result.program)}catch{if(request===version)el('status').textContent='조지메이슨대학교 계획기를 불러올 수 없습니다.'}};frame.src='./gmu-demo.html';el('gmuFrame').append(frame);el('gmuPanel').hidden=false;document.querySelector('.jump-result').href='#gmuPanel';el('status').textContent='조지메이슨대학교 · '+(result.year?'2023–24학년도 요람':'2023–24학년도 요람 적용 가정');return}
   const host=el('scenarioHost');host.replaceChildren();
   if(result.scenario){const ui=await import('./scenario-ui.js');if(request!==version)return;ui.mountScenario(host,result.scenario);result.paths=ui.recommendedPaths(result.scenario,options.value);result.delta=termDifference(result.paths)}
   configureCau(result.school==='CAU');
@@ -169,12 +174,13 @@ fetch('/api/config').then(r=>r.json()).then(config=>{
 let currentSchool='auto';const schedules=new Map();
 const supported=['auto','KAIST','KOREATECH','KNOU','GMU','CAU','HANSEO'];
 function panels(school){
- options.hidden=school==='GMU'&&!!el('gmuFrame').querySelector('iframe');
+ document.querySelector('.jump-result').href='#report';
+ options.hidden=false;
  el('kaistOptions').hidden=school!=='KAIST';
  el('knouSources').hidden=!['auto','KNOU'].includes(school);
  el('ktSources').hidden=!['auto','KOREATECH'].includes(school);
  el('kaistSources').hidden=!['auto','KAIST'].includes(school);
- el('gmuPanel').hidden=school!=='GMU';
+ el('gmuPanel').hidden=school!=='GMU'||!el('gmuFrame').firstChild;
 }
 for(const name of ['서울대학교','연세대학교','고려대학교','세종대학교'])add(el('school'),'option',name+' · 직접 입력').value=name;
 add(el('school'),'option','다른 대학 · 직접 입력').value='other';

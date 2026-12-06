@@ -9,7 +9,7 @@
   by('planPage').hidden=browsing;by('coursesPage').hidden=!browsing;
   for(const a of links){if(a.hash===(browsing?'#courses':'#plan'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   by('homeHeading').textContent=browsing?'강좌 둘러보기':'수강 계획 짜기';
-  by('homeLead').textContent=browsing?'학교를 고르면 개설 강좌와 공개된 수강평을 볼 수 있어요.':'지금까지 들은 과목을 바탕으로 남은 학기와 시간표를 확인하세요.';
+  by('homeLead').textContent=browsing?'학교를 고르면 개설 강좌와 공개된 수강평을 볼 수 있어요.':'성적표를 올리거나 들은 과목을 직접 입력하면 남은 졸업요건과 시간표를 확인할 수 있어요.';
   if(focus)by('homeHeading').focus({preventScroll:true});
  }
  function choose(row){
@@ -28,7 +28,10 @@
   }
   feedback.textContent=q?(matches.length?'검색 결과 '+matches.length+'곳':'일치하는 학교가 없습니다. 학교 이름의 일부만 입력해 보세요.'):'';
  }
- input.oninput=()=>{picked='';render()};
+ input.oninput=()=>{
+  if(picked)window.dispatchEvent(new CustomEvent('explore-school',{detail:null}));
+  picked='';render();
+ };
  input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='ArrowDown')choices.querySelector('button')?.focus();if(e.key==='Enter')choices.querySelector('button')?.click()};
  window.addEventListener('school-directory-ready',render);
  window.addEventListener('hashchange',()=>show(['#plan','#courses',''].includes(location.hash)));
@@ -37,5 +40,25 @@
  if(treeInputs[0].value)by('schoolSetup').open=true;
  // The directory loads asynchronously and can restore a partly selected school.
  window.addEventListener('school-directory-ready',()=>{if(treeInputs[0].value)by('schoolSetup').open=true});
+ const dialog=by('accountDialog'),accountFrame=dialog.querySelector('iframe');
+ function syncAccount(){
+  const address=history.state?.accountPath;
+  if(address){
+   const url=new URL(address,location.href);
+   if(url.origin!==location.origin)return;
+   if(accountFrame.getAttribute('src')!==url.href)accountFrame.src=url.href;
+   if(!dialog.open)dialog.showModal();
+  }else if(dialog.open)dialog.close();
+ }
+ for(const link of document.querySelectorAll('[data-account]'))link.addEventListener('click',event=>{
+  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  history.pushState({...history.state,accountPath:link.href},'');
+  syncAccount();
+ });
+ by('closeAccount').onclick=()=>history.back();
+ dialog.addEventListener('cancel',event=>{event.preventDefault();history.back()});
+ window.addEventListener('popstate',syncAccount);
+ syncAccount();
  render();show();
 })();
