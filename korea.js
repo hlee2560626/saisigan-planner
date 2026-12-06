@@ -87,12 +87,17 @@ function render(){
  }
  for(const [title,url] of report.sources??[]){el('notes').append(' · ');const a=add(el('notes'),'a',title);a.href=url;a.target='_blank';a.rel='noopener'}
  const host=el('terms');host.replaceChildren();
+ if(report.discovery){
+  const d=report.discovery;
+  add(host,'p','학번별 졸업요건 · '+(d.ruleCount?d.ruleCount+'개 확인':'공식 기준 미확인'));
+  const count=d.catalogCount??d.sectionCount;
+  add(host,'p','공식 개설 분반 · '+(count?(d.catalogTerm||'')+' '+count+'개 확인'+(d.majorCount?' (해당 학과 '+d.majorCount+'개)':''):'학기·분반 자료 미확인'));
+ }
  if(report.catalogPlan)renderCatalogPlan(host,report.catalogPlan,activeFile(),snuInputs.get(activeFile())||{});
  if(report.snuDetails)renderSnu(host,report.snuDetails);
  el('auditView').querySelector('.official-proof')?.remove();
  if(report.discovery){
   const d=report.discovery;
-  add(host,'p','공식 문서에서 확인한 졸업요건 '+d.ruleCount+'개 · 시간과 분반을 확인한 강좌 '+d.sectionCount+'개');
   if(d.notices?.length){
    const group=add(host,'details','');add(group,'summary','분반 시간 변경 공지 · 학점 대조 필요');
    for(const r of d.notices){const a=add(group,'a',r.year+'년 '+r.season+' · '+r.title+' ('+r.section+') '+r.when);a.href=r.url;a.target='_blank';a.rel='noopener';add(group,'br','');}
@@ -102,7 +107,7 @@ function render(){
   const proof=add(el('auditView'),'details','','official-proof');
   add(proof,'summary','공식 원문과 쪽수 확인');
   for(const r of path.starting){const a=add(proof,'a',r.evidence);a.href=r.url;a.target='_blank';a.rel='noopener';}
-  if(!d.ruleCount||!d.sectionCount){const retry=add(host,'button','공식 자료 다시 검색');retry.type='button';retry.onclick=calculate;}
+  if(!d.ruleCount||!(d.catalogCount??d.sectionCount)){const retry=add(host,'button','공식 자료 다시 검색');retry.type='button';retry.onclick=calculate;}
   if(!path.terms.length&&d.samples?.length){const preview=add(host,'details','');add(preview,'summary','확인된 개설 분반 보기');for(const r of d.samples)add(preview,'p',r.year+' '+r.season+' · '+r.title+' '+r.section+'분반 · '+r.when)}
  }
  if(['HANSEO','CAU'].includes(report.school)&&options.value.seat==='open')add(host,'p','학교 공개 시간표에는 잔여석이 없습니다. 위에서 ‘다음 학기 미리 짜기’를 선택하면 분반과 수업 시간을 볼 수 있습니다.');

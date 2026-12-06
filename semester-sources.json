@@ -10,7 +10,8 @@
     "pusan.ac.kr": "course-catalogs/pusan.ac.kr.json",
     "sch.ac.kr": "course-catalogs/sch.ac.kr.json",
     "sejong.ac.kr": "course-catalogs/sejong.ac.kr.json",
-    "yonsei.ac.kr": "course-catalogs/yonsei.ac.kr.json"
+    "yonsei.ac.kr": "course-catalogs/yonsei.ac.kr.json",
+    "cnu.ac.kr": "course-catalogs/cnu.ac.kr.json"
   },
   "profiles": [
     {
@@ -128,6 +129,142 @@
           "현대경제의이해"
         ]
       }
+    },
+    {
+      "domain": "snu.ac.kr",
+      "major": "통계학과",
+      "start": 2023,
+      "end": 2024,
+      "url": "https://stat.snu.ac.kr/교과과정/학사과정/교과목-이수규정/20232024학번/",
+      "credits": {
+        "총학점": 130,
+        "교양": 46,
+        "전공": 60
+      },
+      "verify": "학번별 세부 교양영역·타학과 이수인정",
+      "titles": [
+        "확률의 개념 및 응용",
+        "전산통계 및 실험",
+        "수리통계 1",
+        "수리통계 2",
+        "회귀분석 및 실습"
+      ],
+      "groups": [
+        {
+          "name": "해석개론 계열",
+          "names": [
+            "해석개론 1",
+            "해석개론",
+            "해석개론 및 연습 1"
+          ],
+          "goal": 1
+        },
+        {
+          "name": "선형대수학 계열",
+          "names": [
+            "선형대수학 1",
+            "선형대수학"
+          ],
+          "goal": 1
+        },
+        {
+          "name": "전공선택 과목 수",
+          "category": "전공선택",
+          "goal": 5
+        }
+      ],
+      "codes": [
+        "3341.201",
+        "881.008",
+        "M1407.000600",
+        "300.203A",
+        "881.007"
+      ],
+      "excludeCodes": [
+        "M1399.000900"
+      ]
+    },
+    {
+      "domain": "cau.ac.kr",
+      "major": "심리학과",
+      "start": 2023,
+      "end": 2023,
+      "url": "https://psyche.cau.ac.kr/class/sub02.asp",
+      "credits": {
+        "전공기초": 10
+      },
+      "verify": "학번별 총학점·교양 세부영역·졸업인정제",
+      "titles": [],
+      "groups": [
+        {
+          "name": "지정 전공필수",
+          "names": [
+            "생물심리학",
+            "실험심리학",
+            "사회심리학",
+            "학습심리학",
+            "인지심리학"
+          ],
+          "goal": 3
+        },
+        {
+          "name": "지정 8과목 중 이수",
+          "names": [
+            "생물심리학",
+            "실험심리학",
+            "사회심리학",
+            "학습심리학",
+            "인지심리학",
+            "심리학개론",
+            "심리통계",
+            "발달심리학"
+          ],
+          "goal": 5
+        }
+      ]
+    },
+    {
+      "domain": "pusan.ac.kr",
+      "major": "기계공학부",
+      "start": 2017,
+      "end": 2025,
+      "url": "https://me.pusan.ac.kr/new/sub05/sub01_01.php?db=hakbunotice&page_mode=view&seq=5079",
+      "credits": {
+        "총학점": 137,
+        "교양필수": 10,
+        "교양선택": 15,
+        "전공기초": 25,
+        "전공필수": 48,
+        "전공선택": 33,
+        "일반선택": 6
+      },
+      "verify": "공학인증 선후수·지정과목·졸업사정",
+      "titles": []
+    },
+    {
+      "domain": "cnu.ac.kr",
+      "major": "불어불문학과",
+      "start": 2024,
+      "end": 2024,
+      "credits": {
+        "총학점": 130,
+        "교양": 36,
+        "전공": 78
+      },
+      "url": "https://plus.cnu.ac.kr/html/kr/24file/2024.pdf#page=1",
+      "titles": [],
+      "verify": "세부 전공영역·지정과목·졸업논문 또는 졸업시험 등 개인별 판정"
     }
-  ]
+  ],
+  "majorAliases": {
+    "심리학과": [
+      "Department of Psychology"
+    ]
+  },
+  "courseNames": {
+    "DEVELOPMENTAL PSYCHOLOGY": "발달심리학",
+    "PSYCHOLOGY OF EMOTION": "정서심리학",
+    "PSYCHOLOGY OF PERSONALITY": "성격심리학",
+    "PSYCHOLOGY OF LEARNING": "학습심리학"
+  }
 }

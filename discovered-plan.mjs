@@ -328,13 +328,17 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
   return makeDiscoveryPlan(profile,data,text,new Date(),answers);
  }
  const parsed=history(text),known=documentedRules(profile);
- let catalog=await catalogFor(profile);
- const data=known?{rules:known.rules,sections:[],sources:[['rule',known.rules[0].url]],note:known.verify}:await lookup(profile);
+ let catalog=await catalogFor(profile).catch(()=>null);
+ const data=known?{rules:known.rules,sections:[],sources:[['rule',known.rules[0].url]],note:known.verify}:await lookup(profile).catch(()=>({rules:[],sections:[],sources:[],note:'학번별 공식 요건 조회 응답 미확인'}));
  if(!catalog){
   const term=data.sections.filter(r=>/^[12]학기$/.test(r.season)&&r.when&&r.section&&r.code).sort((a,b)=>b.year-a.year||b.season.localeCompare(a.season))[0];
   if(term?.url)catalog={year:term.year,season:term.season,source:term.url,at:term.asOf||'',rows:data.sections.filter(r=>r.year===term.year&&r.season===term.season&&r.code&&r.section)};
  }
- const res=makeDiscoveryPlan(profile,data,text);
+ const normalized=creditRules(data.rules);
+ const res=makeDiscoveryPlan(profile,{...data,rules:data.rules.map(r=>normalized.find(v=>v.name===r.name)||r)},text);
+ res.discovery.catalogCount=catalog?.rows.length||0;
+ res.discovery.majorCount=catalog?.majorCount;
+ res.discovery.catalogTerm=catalog?catalog.year+'년 '+catalog.season:'';
  if(catalog){
   const rules=creditRules(data.rules);
   if(rules.length){
