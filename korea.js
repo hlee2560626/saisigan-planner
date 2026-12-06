@@ -137,7 +137,7 @@ function render(){
    lookup.onclick=()=>window.dispatchEvent(new CustomEvent('browse-planned-course',{detail:{school:report.school,schoolName:report.schoolName,title:r.title}}));
   }
  }
- const audit=el('audit');audit.replaceChildren();add(audit,'p','현재 수강 중인 과목은 통과 가정 · '+(path.pending.join(', ')||'없음'));
+ const audit=el('audit');audit.replaceChildren();add(audit,'p',(path.confirmedOnly?'수강 중 · 취득학점에서 제외 · ':'현재 수강 중인 과목은 통과 가정 · ')+(path.pending.join(', ')||'없음'));
  for(const r of path.starting)add(audit,'small',r.name+' · 시작 시점 '+(r.amount??'미확인')+' / '+r.goal+' '+r.unit+(r.amount===null?' · 이수 현황 확인 필요':' · 계획 종료 후 부족 '+(path.missing.find(a=>a.name===r.name)?.missing??0)));
  if(path.requiredMissing?.length)add(audit,'p','미배치 지정 전공필수 · '+path.requiredMissing.join(', '));
  if(report.unclear.length)add(audit,'p','판독 보류 · '+report.unclear.join(', '));
