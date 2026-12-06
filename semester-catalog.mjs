@@ -25,7 +25,7 @@ export async function catalogFor(p){
  if(!term)return null;
  const selected=rows.filter(r=>!r.term||r.term===term);
  if(!selected.length)return null;
- return {rows:selected.map(r=>({...r,title:registry.courseNames?.[r.title]||r.title})),majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:data.at,source:data.source||selected[0].source};
+ return {seatLookup:registry.seatLookup?.[p.domain],rows:selected.map(r=>({...r,title:registry.courseNames?.[r.title]||r.title})),majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:data.at,source:data.source||selected[0].source};
 }
 function normalizeTime(raw,times){
  if(raw.meetings?.length){
@@ -61,7 +61,7 @@ export function catalogComparison({catalog,history,rules,flags,answers={},times,
  const baseline=planSemester(spec);
  const blocked=answers.closedTerm===catalog.year+catalog.season&&Array.isArray(answers.closedSections)?answers.closedSections:[];
  const plan=blocked.length?planSemester({...spec,blocked,preferred:baseline.selected.map(r=>r.key)}):baseline;
- return {...plan,baseline:baseline.selected,baselineEligible:baseline.eligible,baselineUnmet:baseline.unmet.length,blocked,verify,hasSeats,generic:true,historyFlags:flags};
+ return {...plan,baseline:baseline.selected,baselineEligible:baseline.eligible,baselineUnmet:baseline.unmet.length,blocked,verify,hasSeats,seatLookup:catalog.seatLookup,generic:true,historyFlags:flags};
 }
 export async function detailedAudit(details,text,history,catalog){
  const map=await asset(details.areaFile);

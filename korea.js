@@ -311,10 +311,14 @@ function renderCatalogPlan(panel,plan,file,saved){
  add(section,'h4',plan.year+'년 '+plan.season+' 공식 편람 · '+(plan.current?'다음 학기 계획':'최근 학기 분반으로 미리 짜기'));
  add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' 기준 · '+(plan.generic?'대조 대상 ':'학부 ')+plan.total.toLocaleString()+'개 분반');
  const source=add(section,'a','학교 공식 편람');source.href=plan.source;source.target='_blank';source.rel='noopener';
- add(section,'small','표시 여석은 편람 정원에서 편람 수강신청인원을 뺀 값입니다. 신청 기간·수강반 제한·승인은 학교에서 확인하세요.');
+ if(plan.hasSeats!==false)add(section,'small','표시 여석은 편람 정원에서 편람 수강신청인원을 뺀 값입니다. 신청 기간·수강반 제한·승인은 학교에서 확인하세요.');
  if(plan.historyFlags?.length)add(section,'p','이수기록 확인 · '+plan.historyFlags.join(', '));
  if(plan.verify)add(section,'p','졸업 판정에 추가 확인이 필요한 항목 · '+plan.verify);
  if(plan.hasSeats===false)add(section,'p','이 편람에서 분반별 여석을 확인할 수 없어 좌석 무관 시간표만 구성할 수 있습니다.');
+ if(plan.seatLookup){
+  const link=add(section,'a','학교에서 분반별 인원 확인');link.href=plan.seatLookup.url;link.target='_blank';link.rel='noopener';
+  add(section,'small',plan.seatLookup.instructions);
+ }
  const update=patch=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate()};
  if(plan.evidence){
   const facts=add(section,'details',''),pending=plan.evidence.filter(item=>!item.ok);
@@ -341,14 +345,16 @@ function renderCatalogPlan(panel,plan,file,saved){
    apply.onclick=()=>{if(fields.every(([,input])=>input.reportValidity()))update({evidence:Object.fromEntries(fields.map(([name,input])=>[name,input.value]))})};
   }
  }
- const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.hidden=plan.hasSeats===false;mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});
- add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':plan.generic&&!plan.unmet.length?'확인한 수강요건 충족 · 최종 졸업 판정 보류':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
+ const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});
+ const noSeatData=!plan.allowClosed&&plan.hasSeats===false;
+ if(noSeatData)add(section,'p','잔여석이 확인된 대안 0개 · 같은 학기 졸업 가능 여부 판단 보류');
+ else add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':plan.generic&&!plan.unmet.length?'확인한 수강요건 충족 · 최종 졸업 판정 보류':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
  if(plan.hasSeats===false&&plan.eligible)add(section,'p','시간과 졸업요건이 맞습니다. 실제 등록 가능 여부는 여석 확인 후 결정됩니다.');
  if(plan.blocked.length){
   const old=new Set(plan.baseline.map(r=>r.key)),current=new Set(plan.selected.map(r=>r.key));
   const names=arr=>arr.map(r=>r.title+' '+r.section).join(', ')||'없음';
   if(!plan.generic)add(section,'p','마감 전 '+(plan.baselineEligible?'한 학기 충족 예상':'충족 미확인')+' → 변경 후 '+(plan.eligible?'한 학기 충족 예상':'충족 미확인'));
-  if(plan.generic){
+  if(plan.generic&&!noSeatData){
    const before=plan.baselineEligible?'해당 학기 수강요건 충족 예상':plan.baselineUnmet?'미충족 '+plan.baselineUnmet+'개':'확인한 수강요건 충족';
    const after=plan.eligible?'해당 학기 등록·통과 시 졸업요건 충족 예상':plan.unmet.length?'미충족 '+plan.unmet.length+'개':'확인한 수강요건 충족';
    add(section,'p','마감 전 '+before+' → 변경 후 '+after);
@@ -359,11 +365,11 @@ function renderCatalogPlan(panel,plan,file,saved){
  }
  renderTimetable(add(section,'div',''),plan.selected,'요일별 시간표');
  for(const r of plan.selected){
-  const p=add(section,'p',r.title+' '+r.section+' · '+r.instructor+' · '+r.when+' · 여석 '+(r.seats??'미확인')+' ');
+  const p=add(section,'p',r.title+' '+r.section+' · '+(r.instructor||'교수 미정')+' · '+r.when+' · 여석 '+(r.seats??'미확인')+' ');
   const close=add(p,'button','마감으로 보고 다시 짜기');close.type='button';close.onclick=()=>update({closedSections:[...new Set([...plan.blocked,r.key])]});
   if(r.note){const detail=add(section,'details','');add(detail,'summary',r.title+' 수강 유의사항');add(detail,'p',r.note)}
  }
- if(plan.unmet.length)add(section,'p','남은 요건 · '+plan.unmet.map(r=>r.name+' '+(r.missing===null?'확인 필요':r.missing+r.unit)).join(', '));
+ if(plan.unmet.length&&!noSeatData)add(section,'p','남은 요건 · '+plan.unmet.map(r=>r.name+' '+(r.missing===null?'확인 필요':r.missing+r.unit)).join(', '));
  if(plan.limited)add(section,'small','탐색한 조합 중 가장 많이 충족한 결과입니다. 다른 조합이 가능할 수 있습니다.');
  const browse=add(section,'details','');add(browse,'summary','남은 요건별 전체 후보 분반');
  const select=add(browse,'select','');select.setAttribute('aria-label','졸업요건 선택');

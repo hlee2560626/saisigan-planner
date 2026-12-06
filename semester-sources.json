@@ -988,5 +988,15 @@
     "PSYCHOLOGY OF EMOTION": "정서심리학",
     "PSYCHOLOGY OF PERSONALITY": "성격심리학",
     "PSYCHOLOGY OF LEARNING": "학습심리학"
+  },
+  "seatLookup": {
+    "cau.ac.kr": {
+      "url": "https://sugang.cau.ac.kr/",
+      "instructions": "학교 계정으로 로그인한 뒤 강좌별 잔여여석 조회에서 과목번호·분반과 본인 구분(자자·자타·타부·복연)을 확인하세요."
+    },
+    "pusan.ac.kr": {
+      "url": "https://onestop.pusan.ac.kr/page?menuCD=000000000000335",
+      "instructions": "수강편람에서 학기와 과목명을 선택하고 제한인원 상세를 여세요. 주전공 등 본인 구분의 배정인원과 실제 신청인원을 함께 확인해야 합니다."
+    }
   }
 }
