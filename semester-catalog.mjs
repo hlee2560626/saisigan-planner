@@ -99,25 +99,38 @@ export function creditRules(rules){
 // A profile supplies the cohort's course dictionary and evidence criteria.
 // Course corrections allocate existing credits; they never create earned hours.
 export function profileAudit(spec,text,history,catalog,rules,answers={}){
+ const normalizeTitle=t=>clean(t).replace(/\(Capstone[12]\)/gi,'');
+ const canonical=t=>spec.aliases?.[normalizeTitle(t)]||normalizeTitle(t);
  const lines=text.split(/\r?\n/).map(clean);
  const field=key=>lines.find(line=>line.startsWith(clean(key)+':'))?.split(':')[1];
  const hours=rows=>rows.reduce((n,r)=>n+r.hours,0);
- const excluded=r=>spec.excluded.some(t=>clean(t)===clean(r.title));
- const key=r=>r.code?spec.courses.find(c=>c[1]===r.code):spec.courses.find(c=>clean(c[2])===clean(r.title));
+ const excluded=r=>(spec.excluded||[]).some(t=>clean(t)===clean(r.title));
+ const key=r=>r.code?(spec.courses||[]).find(c=>c[1]===r.code):(spec.courses||[]).find(c=>clean(c[2])===clean(r.title));
  const classify=r=>{const entry=key(r);if(entry){r.category=entry[0];r.kind=entry[0];r.code=entry[1]}};
- history.forEach(classify);
- catalog.rows=catalog.rows.filter(r=>!excluded(r)).map(r=>{const copy={...r};classify(copy);return copy});
+ const prepare=r=>{
+  if(spec.aliases?.[normalizeTitle(r.title)])r.title=canonical(r.title);
+  classify(r);
+  const kind=spec.categories?.[category(r.kind||r.category)]||spec.titleCategories?.[canonical(r.title)];
+  if(kind){r.kind=kind;r.category=kind}
+ };
+ history.forEach(prepare);
+ const completed=new Set(history.filter(r=>!r.pending).map(r=>canonical(r.title)));
+ catalog.rows=catalog.rows.filter(r=>!excluded(r)).map(r=>{const copy={...r};prepare(copy);
+ const prior=spec.prerequisites?.[canonical(copy.title)];
+ if(prior&&!prior.every(t=>completed.has(canonical(t))))copy.permitted=false;
+ return copy});
  for(const rule of rules){
   const count=rule.count;
   rule.count=items=>{
    const valid=items.filter(r=>!excluded(r));
-   const excess=rule.name==='총학점'?Math.max(0,hours(valid.filter(r=>r.category?.includes('교양')))-spec.generalCap):0;
-   return count(valid)-excess;
+   const excess=rule.name==='총학점'?Math.max(0,hours(valid.filter(r=>r.category?.includes('교양')))-(spec.generalCap??Infinity)):0;
+   const exact=spec.creditCategories?.[rule.name];
+   return (exact?hours(valid.filter(r=>exact.includes(category(r.category)))):count(valid))-excess;
   };
  }
- const unknown=hours(history.filter(r=>r.category.startsWith('전공')&&!spec.areas.includes(r.category)));
+ const unknown=hours(history.filter(r=>r.category.startsWith('전공')&&!(spec.areas||[]).includes(r.category)));
  const items=[],edits=[];let allocated=0;
- for(const label of spec.areas){
+ for(const label of spec.areas||[]){
   const rule=rules.find(r=>r.name===label),auto=rule.count(history);
   if(!unknown||auto>=rule.goal)continue;
   const official=field(label+'인정학점'),value=official??answers[label];
@@ -136,15 +149,19 @@ export function profileAudit(spec,text,history,catalog,rules,answers={}){
   const titleCount=fact.titles?countTitles(done):undefined;
   const marked=[fact.label,...fact.approval||[]].map(field).filter(Boolean);
   const negative=marked.some(v=>/^(미충족|불합격|불인정|미승인)$/.test(v));
-  const reported=marked.some(v=>/^(충족|인정|합격|통과|승인|면제)$/.test(v));
+  const reported=marked.some(v=>/^(충족|인정|합격|통과|승인|면제|완료)$/.test(v)||fact.notApplicable&&v==='해당없음');
   const number=measure!==undefined&&/^\d+(\.\d+)?$/.test(measure)?Number(measure):undefined;
-  const auto=!negative&&(reported||number>=fact.min||titleCount>=fact.min||fact.category&&hours(done.filter(r=>r.category===fact.category))>=fact.min);
+  const tagCredits=hours(done.filter(r=>fact.categoryPrefix?r.category.startsWith(fact.categoryPrefix):r.category===fact.category));
+  const weighted=fact.weights?done.reduce((sum,r)=>sum+(fact.weights[canonical(r.title)]||0),0):0;
+  const courseCredits=fact.creditTitles?hours(done.filter(r=>fact.creditTitles.some(t=>canonical(t)===canonical(r.title)))):0;
+  const numericOk=number!==undefined?number>=fact.min:fact.creditTitles&&courseCredits>=fact.min||fact.weights&&weighted>=fact.min;
+  const auto=!negative&&(reported||numericOk||titleCount>=fact.min||(fact.category||fact.categoryPrefix)&&tagCredits>=fact.min);
   const ask=!auto&&!negative&&number===undefined;
   const ok=Boolean(auto||ask&&answers[fact.label]==='yes');
-  if(fact.titles&&!ok&&!negative){
+  if(fact.titles&&!fact.completedOnly&&!ok&&!negative){
    rules.push({name:fact.label,unit:'과목',goal:fact.min,count:countTitles,url:spec.sources[0][1]});
   }
-  items.push({plannedRule:Boolean(fact.titles&&!negative),label:fact.label,type:'status',ask,ok,value:answers[fact.label],source:auto?'성적표':ask&&answers[fact.label]?'직접 확인':ask?'확인 필요':'성적표 · 미충족',note:fact.note});
+  items.push({plannedRule:Boolean(fact.titles&&!fact.completedOnly&&!negative),label:fact.label,type:'status',ask,ok,value:answers[fact.label],source:auto?'성적표':ask&&answers[fact.label]?'직접 확인':ask?'확인 필요':'성적표 · 미충족',note:fact.note});
  }
  return {items,verify:items.filter(x=>!x.ok&&!x.plannedRule).map(x=>x.label).join(' · ')};
 }

@@ -144,7 +144,7 @@ function history(text){
   if(!m){if(/\s[ABCD][+0-](?:\s|$)/.test(line))flags.push('형식 미확인 과목 행');continue}
   if(/^(F|U|W|NP)$/i.test(m[3]))continue;
   const label=m[1].replace(/^(20\d\d[-.년 ]+[12](학기)?\s+)/,'');
-  const kind=label.match(/^(전기|전핵|전심|교공|교핵|교일|일반교양|핵심교양|공통기초교양|전공핵심|전공심화|전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
+  const kind=label.match(/^(핵심교양[-·](?:도전|융합|소통|신뢰|창의)|공통교양|선택교양|전기|전핵|전심|교공|교핵|교일|일반교양|핵심교양|공통기초교양|전공핵심|전공심화|전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
   const body=label.slice(kind.length).trim();
   const code=body.match(/^(?:\d{4}-\d{4}|[A-Z]*\d+\.[A-Z0-9]+|[A-Z]{0,6}\d{4,})(?=\s)/i)?.[0];
   const title=body.slice(code?.length||0).trim();

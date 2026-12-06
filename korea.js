@@ -343,12 +343,13 @@ function renderCatalogPlan(panel,plan,file,saved){
  }
  const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.hidden=plan.hasSeats===false;mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});
  add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':plan.generic&&!plan.unmet.length?'확인한 수강요건 충족 · 최종 졸업 판정 보류':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
+ if(plan.hasSeats===false&&plan.eligible)add(section,'p','시간과 졸업요건이 맞습니다. 실제 등록 가능 여부는 여석 확인 후 결정됩니다.');
  if(plan.blocked.length){
   const old=new Set(plan.baseline.map(r=>r.key)),current=new Set(plan.selected.map(r=>r.key));
   const names=arr=>arr.map(r=>r.title+' '+r.section).join(', ')||'없음';
   if(!plan.generic)add(section,'p','마감 전 '+(plan.baselineEligible?'한 학기 충족 예상':'충족 미확인')+' → 변경 후 '+(plan.eligible?'한 학기 충족 예상':'충족 미확인'));
   if(plan.generic){
-   const before=plan.baselineUnmet?'미충족 '+plan.baselineUnmet+'개':'확인한 수강요건 충족';
+   const before=plan.baselineEligible?'해당 학기 수강요건 충족 예상':plan.baselineUnmet?'미충족 '+plan.baselineUnmet+'개':'확인한 수강요건 충족';
    const after=plan.eligible?'해당 학기 등록·통과 시 졸업요건 충족 예상':plan.unmet.length?'미충족 '+plan.unmet.length+'개':'확인한 수강요건 충족';
    add(section,'p','마감 전 '+before+' → 변경 후 '+after);
   }
