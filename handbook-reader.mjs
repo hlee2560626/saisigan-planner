@@ -43,6 +43,56 @@ export function cohortRowRules(items,profile,url){
  return result;
 }
 
+function allocationTitle(items,year){
+ const byLine=new Map();
+ for(const item of items.filter(e=>e.str)){
+  const y=Math.round(item.transform[5]);
+  byLine.set(y,(byLine.get(y)||'')+item.str.replace(/\s/g,''));
+ }
+ return [...byLine.values()].some(text=>new RegExp('^[■●◆※]?'+year+'학년도졸업학점배정표(?:$|[(（])').test(text));
+}
+
+export async function allocationRules(page,items,profile,url,pdf){
+ if(!allocationTitle(items,profile.cohort))return [];
+ const cells=items.filter(v=>v.str?.trim()).map(v=>({s:v.str.replace(/\s/g,''),x:v.transform[4]+v.width/2,y:v.transform[5]}));
+ const major=cells.filter(c=>c.s===profile.major);
+ if(major.length!==1)return [];
+ const above=cells.filter(c=>c.y>major[0].y);
+ const track=above.find(c=>c.s==='심화과정'),other=above.find(c=>c.s==='다전공과정'&&track&&Math.abs(c.y-track.y)<3&&c.x>track.x);
+ if(!other)return [];
+ const half=(other.x-track.x)/2;
+ const headings=above.filter(c=>c.y<track.y&&track.y-c.y<40&&Math.abs(c.x-track.x)<half&&['필수','선택','계'].includes(c.s)).sort((a,b)=>a.x-b.x);
+ if(headings.map(c=>c.s).join('/')!=='필수/선택/계')return [];
+ const cols=headings.map((c,i)=>({...c,label:['전공필수','전공선택','전공'][i]}));
+ for(const [first,last,label] of [['졸업','학점','총학점'],['교양','필수','교양필수'],['교양','선택','교양핵심선택']]){
+  const headers=above.filter(c=>c.s===first&&c.x<track.x&&Math.abs(c.y-track.y)<30&&above.some(d=>d.s===last&&Math.abs(d.x-c.x)<2&&d.y<c.y&&c.y-d.y<30));
+  if(headers.length===1)cols.push({...headers[0],label});
+ }
+ const ops=await page.getOperatorList(),lines=[],stack=[];
+ let matrix=[1,0,0,1,0,0];
+ for(let i=0;i<ops.fnArray.length;i++){
+  const op=ops.fnArray[i],args=ops.argsArray[i];
+  if(op===pdf.OPS.save)stack.push(matrix);
+  else if(op===pdf.OPS.restore)matrix=stack.pop()||[1,0,0,1,0,0];
+  else if(op===pdf.OPS.transform)matrix=pdf.Util.transform(matrix,args);
+  else if(op===pdf.OPS.constructPath&&args[0].length===2&&args[0][0]===pdf.OPS.moveTo&&args[0][1]===pdf.OPS.lineTo){
+   const [x,y,endX,endY]=args[1];
+   if(y!==endY||matrix[1]||matrix[2])continue;
+   const a=x*matrix[0]+matrix[4],b=endX*matrix[0]+matrix[4];
+   lines.push({left:Math.min(a,b),right:Math.max(a,b),y:y*matrix[3]+matrix[5]});
+  }
+ }
+ const result=[];
+ for(const col of cols){
+  const edges=lines.filter(l=>l.left<col.x&&l.right>col.x).map(l=>l.y);
+  const bottom=Math.max(...edges.filter(y=>y<major[0].y)),top=Math.min(...edges.filter(y=>y>major[0].y));
+  if(!Number.isFinite(top-bottom))continue;
+  const hits=cells.filter(c=>Math.abs(c.x-col.x)<4&&c.y>bottom&&c.y<top&&/^\d{1,3}$/.test(c.s));
+  if(hits.length===1&&+hits[0].s>0)result.push({name:col.label,goal:+hits[0].s,unit:'학점',evidence:profile.cohort+'학년도 졸업학점배정표 · '+profile.major+' · 단일전공 · '+col.label+' '+hits[0].s,url});
+ }
+ return result;
+}
+
 export async function readHandbooks(files,profile){
  if(!files?.length||profile.historyRoute)return [];
  const pdf=await import('./pdf.min.mjs');
@@ -55,7 +105,8 @@ export async function readHandbooks(files,profile){
    document=await pdf.getDocument({data:bytes,isEvalSupported:false,useSystemFonts:true}).promise;
    for(let i=1;i<=Math.min(document.numPages,90);i++){
     const page=await document.getPage(i),{items}=await page.getTextContent();
-    rules.push(...cohortRowRules(items,profile,f.url+'#page='+i));page.cleanup();
+    const url=f.url+'#page='+i;
+    rules.push(...cohortRowRules(items,profile,url),...await allocationRules(page,items,profile,url,pdf));page.cleanup();
    }
   }catch{}finally{if(document)await document.destroy()}
  }
