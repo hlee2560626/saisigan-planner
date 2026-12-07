@@ -367,6 +367,7 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
    const assessment=(live?.assessment||[]).find(a=>!profile.historyRoute&&a.year===catalog.year&&a.season===catalog.season&&a.major===profile.major);
    if(assessment){
     const pass=parsed.rows.find(r=>!r.pending&&r.category.startsWith('전공')&&['A','A0','A+'].includes(r.grade)&&assessment.titles.includes(compact(r.title)));
+    if(pass&&!plan.unmet.length&&!parsed.flags.length)plan.conditionalGraduation=catalog.year+'년 '+catalog.season+' · 계획 과목 통과, 졸업논문제 합격 및 개인별 졸업심사 충족 시 졸업 가능';
     plan.thesisEvidence=pass?pass.title+' '+pass.grade+' · 성적증명서 제출 대상 성적 충족. 졸업논문제 합격은 학교 심사 후 확정됩니다.':'지정 과목의 A 성적 증빙 미확인. 학과 공지에서 다른 인정 경로와 제출 여부를 확인하세요.';
     res.sources.push(['학과 졸업논문제 증빙 안내',assessment.url]);
    }

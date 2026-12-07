@@ -317,6 +317,7 @@ function renderCatalogPlan(panel,plan,file,saved){
  add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' 기준 · '+(plan.generic?'대조 대상 ':'학부 ')+plan.total.toLocaleString()+'개 분반');
  if(plan.feedStatus)add(section,'small',plan.feedStatus+' · 표시 기준시점 이후 인원은 달라질 수 있습니다.');
  const source=add(section,'a','학교 공식 편람');source.href=plan.source;source.target='_blank';source.rel='noopener';
+ if(plan.conditionalGraduation)add(section,'p',plan.conditionalGraduation);
  if(plan.thesisEvidence)add(section,'p','졸업논문제 · '+plan.thesisEvidence);
  if(plan.hasSeats!==false)add(section,'small','여석은 공식 조회값 또는 편람의 정원·신청인원을 기준으로 표시합니다. 신청 기간·수강반 제한·승인은 학교에서 확인하세요.');
  if(plan.historyFlags?.length)add(section,'p','이수기록 확인 · '+plan.historyFlags.join(', '));
