@@ -329,11 +329,19 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
  }
  const parsed=history(text),known=documentedRules(profile);
  let catalog=await catalogFor(profile).catch(()=>null);
- const data=known?{rules:known.rules,sections:[],sources:[['rule',known.rules[0].url]],note:known.verify}:await lookup(profile).catch(()=>({rules:[],sections:[],sources:[],note:'학번별 공식 요건 조회 응답 미확인'}));
- if(!catalog){
-  const term=data.sections.filter(r=>/^[12]학기$/.test(r.season)&&r.when&&r.section&&r.code).sort((a,b)=>b.year-a.year||b.season.localeCompare(a.season))[0];
-  if(term?.url)catalog={year:term.year,season:term.season,source:term.url,at:term.asOf||'',rows:data.sections.filter(r=>r.year===term.year&&r.season===term.season&&r.code&&r.section)};
+ const savedRules=known?{rules:known.rules,sections:[],sources:[['rule',known.rules[0].url]],note:known.verify}:null;
+ const live=(!known||!catalog||catalog.refreshOnUpload)?await lookup(profile).catch(()=>null):null;
+ const data=savedRules?{...savedRules,sections:live?.sections||[],sources:[...savedRules.sources,...(live?.sources||[])]}:live||{rules:[],sections:[],sources:[],note:'학번별 공식 요건 조회 응답 미확인'};
+ const latest=data.sections.filter(r=>/^[12]학기$/.test(r.season)&&r.when&&r.section&&r.code&&r.url).sort((a,b)=>b.year-a.year||b.season.localeCompare(a.season))[0];
+ if(latest){
+  const newer=!catalog||latest.year>catalog.year||latest.year===catalog.year&&latest.season>catalog.season;
+  if(newer){
+   const rows=data.sections.filter(r=>r.year===latest.year&&r.season===latest.season&&r.code&&r.section&&r.when&&r.url);
+   catalog={year:latest.year,season:latest.season,source:latest.url,at:latest.asOf||'',rows,majorCount:rows.length};
+  }
  }
+ if(catalog?.refreshOnUpload)catalog.feedStatus='공식 사이트에서 확보한 편람 · '+catalog.at+' 조회';
+
  const normalized=creditRules(data.rules);
  const res=makeDiscoveryPlan(profile,{...data,rules:data.rules.map(r=>normalized.find(v=>v.name===r.name)||r)},text);
  res.discovery.catalogCount=catalog?.rows.length||0;

@@ -61,7 +61,7 @@ export async function catalogFor(p){
   }
   return row;
  });
- return {feedStatus:registry.departmentFeeds?.[p.domain]?.major===p.major?(feedHasTerm?'자동 갱신 자료':'자동 갱신본 미확인 · 저장된 편람'):null,seatLookup:lookup&&{url:lookup.url,instructions:lookup.instructions,groups:lookup.groups},rows:matched,majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:feedHasTerm?fresh.at:data.at,source:feedHasTerm?additions.find(r=>r.term===term).source:data.source||selected[0].source};
+ return {refreshOnUpload:!!data.refreshOnUpload,feedStatus:registry.departmentFeeds?.[p.domain]?.major===p.major?(feedHasTerm?'자동 갱신 자료':'자동 갱신본 미확인 · 저장된 편람'):null,seatLookup:lookup&&{url:lookup.url,instructions:lookup.instructions,groups:lookup.groups},rows:matched,majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:feedHasTerm?fresh.at:data.at,source:feedHasTerm?additions.find(r=>r.term===term).source:data.source||selected[0].source};
 }
 function normalizeTime(raw,times){
  if(raw.meetings?.length){
