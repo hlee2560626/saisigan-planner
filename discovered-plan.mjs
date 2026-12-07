@@ -335,9 +335,10 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
  const latest=data.sections.filter(r=>/^[12]학기$/.test(r.season)&&r.when&&r.section&&r.code&&r.url).sort((a,b)=>b.year-a.year||b.season.localeCompare(a.season))[0];
  if(latest){
   const newer=!catalog||latest.year>catalog.year||latest.year===catalog.year&&latest.season>catalog.season;
-  if(newer){
-   const rows=data.sections.filter(r=>r.year===latest.year&&r.season===latest.season&&r.code&&r.section&&r.when&&r.url);
-   catalog={year:latest.year,season:latest.season,source:latest.url,at:latest.asOf||'',rows,majorCount:rows.length};
+  const queried=data.sections.filter(r=>r.departmentQuery&&r.year===latest.year&&r.season===latest.season);
+  if(newer||catalog?.refreshOnUpload&&queried.length){
+   const rows=queried.length?queried:data.sections.filter(r=>r.year===latest.year&&r.season===latest.season&&r.code&&r.section&&r.when&&r.url);
+   catalog={year:latest.year,season:latest.season,source:rows[0].url,at:rows[0].asOf||'',rows,majorCount:rows.length,feedStatus:queried.length?'학교 편람에서 학과 조회':null};
   }
  }
  if(catalog?.refreshOnUpload)catalog.feedStatus='공식 사이트에서 확보한 편람 · '+catalog.at+' 조회';
