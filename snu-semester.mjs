@@ -48,6 +48,7 @@ export function planSemester({catalog,rows,history,rules,flags=[],blocked=[],all
   if(r.permitted===false)continue;
   pool.push(r);
  }
+ const replaceCodes=new Set(rows.filter(r=>blockedIds.has(r.key)&&preferred.includes(r.key)).map(r=>r.code));
  const byRule=rules.map((_,i)=>pool.filter(r=>r.helps.includes(i)));
  const weight=(i)=>rules[i].unit==='과목'?6:rules[i].unit==='조건'?3:1;
  const score=v=>v.reduce((sum,n,i)=>sum+(n??1)*weight(i),0);
@@ -66,7 +67,7 @@ export function planSemester({catalog,rows,history,rules,flags=[],blocked=[],all
   for(const i of order){
    const choices=byRule[i].filter(r=>!attempts.has(r.key)&&!used.has(r.code)&&!names.has(norm(r.title))&&credits+r.hours<=creditLimit&&!selected.some(s=>overlap(s,r)));
    const gain=r=>r.helps.reduce((n,k)=>n+(vector[k]===0?0:weight(k)*Math.min(vector[k]??1,r.hours)),0);
-   choices.sort((a,b)=>gain(b)-gain(a)||Number(Boolean(a.note))-Number(Boolean(b.note))||(b.seats??0)-(a.seats??0)||a.key.localeCompare(b.key));
+   choices.sort((a,b)=>gain(b)-gain(a)||Number(replaceCodes.has(b.code))-Number(replaceCodes.has(a.code))||Number(Boolean(a.note))-Number(Boolean(b.note))||(b.seats??0)-(a.seats??0)||a.key.localeCompare(b.key));
    for(const r of choices){
     if(nodes>=budget||trials>=4000){limited=true;return false}
     attempts.add(r.key);trials++;
