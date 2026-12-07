@@ -1022,5 +1022,15 @@
         }
       ]
     }
+  },
+  "departmentFeeds": {
+    "cau.ac.kr": {
+      "major": "심리학과",
+      "branch": "feed-cau"
+    },
+    "pusan.ac.kr": {
+      "major": "기계공학부",
+      "branch": "feed-pusan"
+    }
   }
 }

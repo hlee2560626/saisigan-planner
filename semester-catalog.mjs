@@ -11,22 +11,47 @@ export function documentedRules(p){
  const make=(name,goal,title)=>({name,goal,title,unit:title?'과목':'학점',url:record.url,evidence:record.start+'~'+record.end+'학번 단일전공 · '+name+' '+goal+(title?'과목':'학점')});
  return {rules:[...Object.entries(record.credits).map(([n,g])=>make(n,g)),...record.titles.map(n=>make('전공필수 · '+n,1,n)),...(record.groups||[]).map(group=>({...make(group.name,group.goal),unit:'과목',group}))],audit:record.audit,verify:record.verify,details:record.details};
 }
+const feedCache=new Map();
+async function departmentFeed(profile){
+ const config=registry.departmentFeeds?.[profile.domain];
+ if(!config||config.major!==profile.major)return null;
+ const previous=feedCache.get(config.branch);
+ if(previous&&previous.until>Date.now())return previous.result;
+ const result=(async()=>{
+  try{
+   const url='https://raw.githubusercontent.com/hlee2560626/saisigan-planner/'+config.branch+'/catalog.json';
+   const res=await fetch(url,{cache:'no-cache',signal:AbortSignal.timeout(6000)});
+   if(!res.ok)return null;
+   const feed=await res.json();
+   return Number.isFinite(Date.parse(feed.at))&&Array.isArray(feed.rows)&&feed.rows.length&&Array.isArray(feed.observations)?feed:null;
+  }catch{return null}
+ })();
+ feedCache.set(config.branch,{result,until:Date.now()+300000});return result;
+}
 export async function catalogFor(p){
  const file=registry.catalogs[p.domain];
  if(!file)return null;
  const data=file==='snu-catalog.json'?(await getSnuFeed()).catalog:await asset(file);
  const labels=new Set([p.major,...(registry.majorAliases?.[p.major]||[])]);
  const profile=registry.profiles.find(r=>r.domain===p.domain&&r.major===p.major&&r.start<=p.cohort&&p.cohort<=r.end);
- const own=data.rows.filter(r=>labels.has(r.department||r.major));
+ const fresh=await departmentFeed(p);
+ const includeFresh=fresh&&Date.parse(fresh.at)>=Date.parse(data.at);
+ const additions=includeFresh?fresh.rows.filter(r=>labels.has(r.department||r.major)&&/^\d{4}년 [12]학기$/.test(r.term)&&r.code&&r.section&&r.title):[];
+ const rowKey=r=>[r.term,r.code,r.section].join('|');
+ const combined=new Map(data.rows.map(r=>[rowKey(r),r]));
+ for(const row of additions)combined.set(rowKey(row),{...combined.get(rowKey(row)),...row});
+ const available=additions.length?[...combined.values()]:data.rows;
+ const own=available.filter(r=>labels.has(r.department||r.major));
  if(!own.length)return null;
- const rows=data.rows.filter(r=>(labels.has(r.department||r.major)||/교양/.test(r.kind||r.category)||profile?.codes?.includes(r.code))&&!profile?.excludeCodes?.includes(r.code));
+ const rows=available.filter(r=>(labels.has(r.department||r.major)||/교양/.test(r.kind||r.category)||profile?.codes?.includes(r.code))&&!profile?.excludeCodes?.includes(r.code));
 
  const term=data.season?data.year+'년 '+data.season:own.map(r=>r.term).filter(s=>/^\d{4}년 [12]학기$/.test(s)).sort().at(-1);
  if(!term)return null;
  const selected=rows.filter(r=>!r.term||r.term===term);
  if(!selected.length)return null;
  const lookup=registry.seatLookup?.[p.domain];
- const observed=new Map((lookup?.observations||[]).filter(o=>o.term===term&&o.major===p.major&&!p.historyRoute)
+ const feedHasTerm=additions.some(r=>r.term===term);
+ const observed=new Map((feedHasTerm?fresh.observations:(lookup?.observations||[])).filter(o=>o.term===term&&o.major===p.major&&!p.historyRoute)
   .map(o=>[o.code+'-'+o.section,o]));
  const matched=selected.map(r=>{
   const o=observed.get(r.code+'-'+r.section);
@@ -36,7 +61,7 @@ export async function catalogFor(p){
   }
   return row;
  });
- return {seatLookup:lookup&&{url:lookup.url,instructions:lookup.instructions},rows:matched,majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:data.at,source:data.source||selected[0].source};
+ return {seatLookup:lookup&&{url:lookup.url,instructions:lookup.instructions},rows:matched,majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:feedHasTerm?fresh.at:data.at,source:feedHasTerm?additions.find(r=>r.term===term).source:data.source||selected[0].source};
 }
 function normalizeTime(raw,times){
  if(raw.meetings?.length){

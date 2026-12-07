@@ -26,13 +26,13 @@ def cau():
         if value.get("msgCode") != "success":
             raise ValueError("공개 편람 조회 실패")
         return value[field]
-    college = next(r["deptcd"] for r in get("selectParam","selectColg",course="3",campfg="1",gb="3") if r.get("deptkornm") == "College of Social Sciences")
+    college = next(r["deptcd"] for r in get("selectParam","selectColg",course="3",campfg="1",gb="3") if "social science" in str(r.get("deptkornm")).lower())
     rows = []
     for y,t in (current,upcoming):
         query = dict(course="3",campfg="1",colgcd=college,year=str(y),shtm=str(t))
         depts = get("selectSust","selectSust",gb="3",**query)
         for dept in depts:
-            if dept.get("deptkornm") != "Department of Psychology":
+            if dept.get("nm") != "Department of Psychology":
                 continue
             raw = get("selectSbjt","selectSust",sust=dept["deptcd"],search_gb="ELSE",engnm="",day="",time="",**query)
             for r in raw:
