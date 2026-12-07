@@ -144,11 +144,11 @@ function history(text){
   if(!m){if(/\s[ABCD][+0-](?:\s|$)/.test(line))flags.push('형식 미확인 과목 행');continue}
   if(/^(F|U|W|NP)$/i.test(m[3]))continue;
   const label=m[1].replace(/^(20\d\d[-.년 ]+[12](학기)?\s+)/,'');
-  const kind=label.match(/^(핵심교양[-·](?:도전|융합|소통|신뢰|창의)|공통교양|선택교양|전기|전핵|전심|교공|교핵|교일|일반교양|핵심교양|공통기초교양|전공핵심|전공심화|전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
+  const kind=label.match(/^(핵심교양[-·](?:도전|융합|소통|신뢰|창의)|교양핵심선택|공통교양|선택교양|전기|전핵|전심|교공|교핵|교일|일반교양|핵심교양|공통기초교양|전공핵심|전공심화|전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
   const body=label.slice(kind.length).trim();
   const code=body.match(/^(?:\d{4}-\d{4}|[A-Z]*\d+\.[A-Z0-9]+|[A-Z]{0,6}\d{4,})(?=\s)/i)?.[0];
   const title=body.slice(code?.length||0).trim();
-  const row={title,code,hours:+m[2],category:category(kind),pending:/^(IP|수강중)$/i.test(m[3])};
+  const row={title,code,hours:+m[2],grade:m[3].toUpperCase(),category:category(kind),pending:/^(IP|수강중)$/i.test(m[3])};
   if(!rows.has(compact(title))||!row.pending)rows.set(compact(title),row);
  }
  const total=text.match(/(?:총|누적)\s*취득\s*학점\s*[:：]?\s*([0-9.]+)/)?.[1];
@@ -355,8 +355,21 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
    const evidence=known?.audit?profileAudit(known.audit,text,parsed.rows,catalog,rules,answers.evidence):null;
    const detail=known?.details?await detailedAudit(known.details,text,parsed.rows,catalog):null;
    if(detail)rules.push(...detail.rules);
+   const completed=new Set(parsed.rows.filter(r=>!r.pending).map(r=>courseKey(r.title)));
+   catalog={...catalog,rows:catalog.rows.map(r=>{
+    const prerequisite=(r.note||'').match(/선수과목\s*[:：]\s*(.+)$/);
+    if(!prerequisite)return r;
+    const titles=prerequisite[1].trim().split(/\s*[,·]\s*/);
+    return titles.every(t=>completed.has(courseKey(t)))?r:{...r,permitted:false};
+   })};
    res.catalogPlan=catalogComparison({catalog,history:parsed.rows,rules,flags:parsed.flags,answers,times,verify:evidence?.verify??detail?.verify??known?.verify??'공개 요건의 적용 범위·개인별 졸업인증'});
    const plan=res.catalogPlan;
+   const assessment=(live?.assessment||[]).find(a=>!profile.historyRoute&&a.year===catalog.year&&a.season===catalog.season&&a.major===profile.major);
+   if(assessment){
+    const pass=parsed.rows.find(r=>!r.pending&&r.category.startsWith('전공')&&['A','A0','A+'].includes(r.grade)&&assessment.titles.includes(compact(r.title)));
+    plan.thesisEvidence=pass?pass.title+' '+pass.grade+' · 성적증명서 제출 대상 성적 충족. 졸업논문제 합격은 학교 심사 후 확정됩니다.':'지정 과목의 A 성적 증빙 미확인. 학과 공지에서 다른 인정 경로와 제출 여부를 확인하세요.';
+    res.sources.push(['학과 졸업논문제 증빙 안내',assessment.url]);
+   }
    res.discovery.sectionCount=catalog.rows.length;
    res.discovery.offerings={[catalog.year+'년 '+catalog.season]:catalog.rows.length};
    res.paths.ideal.graduation='졸업 시점 미확정 · 최근 편람 대조';

@@ -317,6 +317,7 @@ function renderCatalogPlan(panel,plan,file,saved){
  add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' 기준 · '+(plan.generic?'대조 대상 ':'학부 ')+plan.total.toLocaleString()+'개 분반');
  if(plan.feedStatus)add(section,'small',plan.feedStatus+' · 표시 기준시점 이후 인원은 달라질 수 있습니다.');
  const source=add(section,'a','학교 공식 편람');source.href=plan.source;source.target='_blank';source.rel='noopener';
+ if(plan.thesisEvidence)add(section,'p','졸업논문제 · '+plan.thesisEvidence);
  if(plan.hasSeats!==false)add(section,'small','여석은 공식 조회값 또는 편람의 정원·신청인원을 기준으로 표시합니다. 신청 기간·수강반 제한·승인은 학교에서 확인하세요.');
  if(plan.historyFlags?.length)add(section,'p','이수기록 확인 · '+plan.historyFlags.join(', '));
  if(plan.verify)add(section,'p','졸업 판정에 추가 확인이 필요한 항목 · '+plan.verify);
@@ -386,7 +387,8 @@ function renderCatalogPlan(panel,plan,file,saved){
   const p=add(section,'p',r.title+' '+r.section+' · '+(r.instructor||'교수 미정')+' · '+r.when+' · 여석 '+(r.seats??'미확인')+' ');
   if(r.seatNote)add(p,'small',r.seatNote);
   const close=add(p,'button','마감으로 보고 다시 짜기');close.type='button';close.onclick=()=>update({closedSections:[...new Set([...plan.blocked,r.key])]});
-  if(r.note){const detail=add(section,'details','');add(detail,'summary',r.title+' 수강 유의사항');add(detail,'p',r.note)}
+  if(plan.thesisEvidence&&!/선수과목/.test(r.note||''))add(section,'small',r.title+' '+r.section+' · 공식 분반 유의사항에 선수과목 표기 없음');
+  if(r.note?.trim()){const detail=add(section,'details','');add(detail,'summary',r.title+' 수강 유의사항');add(detail,'p',r.note)}
  }
  if(plan.unmet.length&&!noSeatData)add(section,'p','남은 요건 · '+plan.unmet.map(r=>r.name+' '+(r.missing===null?'확인 필요':r.missing+r.unit)).join(', '));
  if(plan.limited)add(section,'small','탐색한 조합 중 가장 많이 충족한 결과입니다. 다른 조합이 가능할 수 있습니다.');
