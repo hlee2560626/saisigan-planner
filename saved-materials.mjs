@@ -1,7 +1,20 @@
 import {backend} from './backend-client.mjs';
+
 export async function collect(profile){
  const file=await fetch(new URL('verified-campuses.json',import.meta.url));
  const saved=(await file.json()).find(v=>!profile.historyRoute&&profile.school===v.school&&profile.cohort===v.year&&profile.major===v.major);
- if(!saved)return backend('discovery',{school:profile.school,major:profile.major,cohort:profile.cohort,route:profile.historyRoute?'changed':'single'});
- return {handbook:saved.rules,sections:saved.sections,sources:[],rules:[],note:'공식 원문과 대조한 2026년 12월 1일 저장 자료 기준'};
+ if(saved)return {handbook:saved.rules,sections:saved.sections,sources:[],rules:[],note:'공식 원문과 대조한 2026년 12월 1일 저장 자료 기준'};
+ const input={school:profile.school,major:profile.major,cohort:profile.cohort,route:profile.historyRoute?'changed':'single'};
+ const [discovery,catalog]=await Promise.allSettled([backend('discovery',input),backend('catalog',input)]);
+ if(discovery.status==='rejected'&&catalog.status==='rejected')throw discovery.reason;
+ const data=discovery.status==='fulfilled'?discovery.value:{rules:[],sections:[],sources:[],note:'졸업요건 검색 서버 응답 미확인'};
+ const rows=catalog.status==='fulfilled'?catalog.value.rows||[]:[];
+ const sections=new Map();
+ for(const r of rows){
+  const term=r.term?.match(/^(20\d{2})년 ([12]학기)$/);
+  if(!term||(r.department||r.major)!==profile.major||!r.section||!r.code||!r.when||r.target||r.track)continue;
+  sections.set([r.term,r.code,r.section].join('|'),{...r,department:profile.major,year:Number(term[1]),season:term[2],url:r.source});
+ }
+ for(const r of data.sections)sections.set([r.year+'년 '+r.season,r.code,r.section].join('|'),r);
+ return {...data,sections:[...sections.values()]};
 }

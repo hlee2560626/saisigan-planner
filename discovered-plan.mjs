@@ -103,7 +103,7 @@ async function verifiedRules(docs,p){
  if(!selected.length)return exact;
  const sections=selected.map((d,i)=>({i,context:d.context,text:d.excerpt.slice(0,4300)}));
  const task=p.historyRoute?'입력한 학적변경('+p.historyRoute+') 학생에게 명시적으로 적용되는 현 전공 최소학점만 추출한다. scope에는 적용 연도와 해당 학적변경을 함께 입증하는 정확한 원문을 복사한다. 일반 신입생 기준은 제외한다. evidence는 해당 수치와 영역이 묶인 원문이다.':'학교 공식 문서에서 입력한 전공과 입학연도의 신입학 단일 주전공에 명시적으로 적용되는 최소 학점을 추출한다. 다른 학번, 편입, 부전공, 타 학과, 수강상한, 예시는 제외. evidence는 영역과 그 영역의 수치가 직접 연결된 원문 그대로, scope는 적용학번과 전공 또는 공통 적용을 입증하는 원문 그대로. 표의 연결이나 적용범위가 불분명하면 제외. 원문에 없는 수치 금지.';
- const answer=await ask(task,{major:p.major,cohort:p.cohort,documents:sections},ruleSchema,55000);
+ const answer=await ask(task,{major:p.major,cohort:p.cohort,documents:sections},ruleSchema,55000).catch(()=>({rules:[]}));
  const accepted=new Map(),conflicts=new Set();
  for(const r of answer.rules??[]){
   const doc=selected[r.source];if(!doc||!ruleSchema.properties.rules.items.properties.group.enum.includes(r.group)||!Number.isInteger(r.credits)||r.credits<=0||r.credits>220||!r.scope||!r.evidence)continue;
