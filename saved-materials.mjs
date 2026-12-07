@@ -1,3 +1,4 @@
+import {readHandbooks} from './handbook-reader.mjs';
 import {backend} from './backend-client.mjs';
 
 export async function collect(profile){
@@ -16,5 +17,6 @@ export async function collect(profile){
   sections.set([r.term,r.code,r.section].join('|'),{...r,department:profile.major,year:Number(term[1]),season:term[2],url:r.source});
  }
  for(const r of data.sections)sections.set([r.year+'년 '+r.season,r.code,r.section].join('|'),r);
- return {...data,sections:[...sections.values()]};
+ const handbook=data.handbook?.length?data.handbook:await readHandbooks(data.documents,profile);
+ return {...data,handbook,sections:[...sections.values()]};
 }
