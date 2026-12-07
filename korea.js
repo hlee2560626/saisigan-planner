@@ -310,6 +310,7 @@ function renderCatalogPlan(panel,plan,file,saved){
  const section=add(panel,'section','');
  add(section,'h4',plan.year+'년 '+plan.season+' 공식 편람 · '+(plan.current?'다음 학기 계획':'최근 학기 분반으로 미리 짜기'));
  add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' 기준 · '+(plan.generic?'대조 대상 ':'학부 ')+plan.total.toLocaleString()+'개 분반');
+ if(plan.feedStatus)add(section,'small',plan.feedStatus+' · 표시 기준시점 이후 인원은 달라질 수 있습니다.');
  const source=add(section,'a','학교 공식 편람');source.href=plan.source;source.target='_blank';source.rel='noopener';
  if(plan.hasSeats!==false)add(section,'small','표시 여석은 편람 정원에서 편람 수강신청인원을 뺀 값입니다. 신청 기간·수강반 제한·승인은 학교에서 확인하세요.');
  if(plan.historyFlags?.length)add(section,'p','이수기록 확인 · '+plan.historyFlags.join(', '));
@@ -320,6 +321,18 @@ function renderCatalogPlan(panel,plan,file,saved){
   add(section,'small',plan.seatLookup.instructions);
  }
  const update=patch=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate()};
+ if(plan.entryRows?.length){
+  const detail=add(section,'details','');add(detail,'summary','학교에서 확인한 여석 반영');
+  add(detail,'p','학교 화면에서 지금 확인한 본인 배정구분의 잔여석을 입력하세요. 입력값은 30분 동안 계산에 사용합니다.');
+  const choose=(label,entries)=>{const field=add(add(detail,'label',label),'select','');for(const [name,v] of entries)field.add(new Option(name,v));return field};
+  const course=choose('분반',plan.entryRows.map(r=>[r.title+' '+r.key,r.key]));
+  const group=choose('배정구분',[['선택',''],...plan.seatLookup.groups.map(g=>[g,g])]);
+  const n=add(add(detail,'label','잔여석'),'input','');n.type='number';n.min=0;n.max=999;n.step=1;n.required=true;
+  const save=add(detail,'button','이 여석으로 다시 계산');save.type='button';
+  save.onclick=()=>{group.required=true;if(!group.reportValidity()||!n.reportValidity())return;
+   const term=plan.year+plan.season,existing=saved.userSeats?.term===term?saved.userSeats.entries:{};
+   update({userSeats:{term,entries:{...existing,[course.value]:{group:group.value,seats:n.valueAsNumber,at:Date.now()}}},seatMode:'open'})};
+ }
  if(plan.evidence){
   const facts=add(section,'details',''),pending=plan.evidence.filter(item=>!item.ok);
   facts.open=pending.length>0;

@@ -61,7 +61,7 @@ export async function catalogFor(p){
   }
   return row;
  });
- return {seatLookup:lookup&&{url:lookup.url,instructions:lookup.instructions},rows:matched,majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:feedHasTerm?fresh.at:data.at,source:feedHasTerm?additions.find(r=>r.term===term).source:data.source||selected[0].source};
+ return {feedStatus:registry.departmentFeeds?.[p.domain]?.major===p.major?(feedHasTerm?'자동 갱신 자료':'자동 갱신본 미확인 · 저장된 편람'):null,seatLookup:lookup&&{url:lookup.url,instructions:lookup.instructions,groups:lookup.groups},rows:matched,majorCount:own.filter(r=>!r.term||r.term===term).length,year:Number(term.slice(0,4)),season:term.slice(-3),at:feedHasTerm?fresh.at:data.at,source:feedHasTerm?additions.find(r=>r.term===term).source:data.source||selected[0].source};
 }
 function normalizeTime(raw,times){
  if(raw.meetings?.length){
@@ -69,7 +69,8 @@ function normalizeTime(raw,times){
   const when=raw.meetings.map(m=>m.days.map(d=>'월화수목금토일'[d]).join('')+' '+m.start.slice(0,2)+':'+m.start.slice(2)+'–'+m.end.slice(0,2)+':'+m.end.slice(2)).join(' / ');
   return {slots,meetings:raw.meetings,when};
  }
- const when=raw.when||'',parsed=times(when);
+ const when=raw.when||'',clockPart=when.split(/\s+·\s+/)[0].replace(/\[[^\]]+\]/g,'').replace(/,\s*(?=[월화수목금토일])/g,'/');
+ const parsed=times(clockPart);
  if(parsed)return {...parsed,when};
  const dayNames=['MON','TUE','WED','THU','FRI','SAT','SUN'];
  const firstDay=when.search(/\b(?:MON|TUE|WED|THU|FRI|SAT|SUN)(?=[(0-9])/);
@@ -91,13 +92,22 @@ export function catalogComparison({catalog,history,rules,flags,answers={},times,
  const rows=catalog.rows.map(r=>({...r,...normalizeTime(r,times),category:category(r.kind||r.category),key:r.code+'-'+r.section,
   permitted:r.permitted!==false&&!/전용|수강불가|수강 불가|학생만|소속만/.test(r.note||r.target||'')&&!(catalog.excluded||[]).includes(r.code+'-'+r.section),
   seats:Number.isInteger(r.seats)&&r.seats>=0?r.seats:Number.isInteger(r.capacity)&&Number.isInteger(r.enrolled)?Math.max(0,r.capacity-r.enrolled):null}));
+ const userSeats=answers.userSeats;
+ if(catalog.seatLookup?.groups&&userSeats?.term===catalog.year+catalog.season){
+  for(const row of rows){
+   const v=userSeats.entries?.[row.key];
+   if(!v||!catalog.seatLookup.groups.includes(v.group)||!Number.isInteger(v.seats)||v.seats<0||v.seats>999||!Number.isFinite(v.at)||Date.now()-v.at>30*60*1000||v.at>Date.now()+60000)continue;
+   row.seats=v.seats;row.seatNote='직접 확인 · '+v.group+' · '+new Date(v.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})+' (한국시간)';
+  }
+ }
  const hasSeats=rows.some(r=>r.seats!==null);
  const allowClosed=answers.seatMode?answers.seatMode==='ideal':!hasSeats;
  const spec={catalog,rows,history,rules,flags:[...flags,...(verify?[verify]:[])],allowClosed,creditLimit};
  const baseline=planSemester(spec);
  const blocked=answers.closedTerm===catalog.year+catalog.season&&Array.isArray(answers.closedSections)?answers.closedSections:[];
  const plan=blocked.length?planSemester({...spec,blocked,preferred:baseline.selected.map(r=>r.key)}):baseline;
- return {...plan,baseline:baseline.selected,baselineEligible:baseline.eligible,baselineUnmet:baseline.unmet.length,blocked,verify,hasSeats,seatLookup:catalog.seatLookup,generic:true,historyFlags:flags};
+ const entryRows=catalog.seatLookup?.groups?rows.map(r=>({key:r.key,title:r.title})):undefined;
+ return {...plan,entryRows,feedStatus:catalog.feedStatus,baseline:baseline.selected,baselineEligible:baseline.eligible,baselineUnmet:baseline.unmet.length,blocked,verify,hasSeats,seatLookup:catalog.seatLookup,generic:true,historyFlags:flags};
 }
 export async function detailedAudit(details,text,history,catalog){
  const map=await asset(details.areaFile);
