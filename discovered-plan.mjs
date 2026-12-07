@@ -346,6 +346,7 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
  const normalized=creditRules(data.rules);
  const res=makeDiscoveryPlan(profile,{...data,rules:data.rules.map(r=>normalized.find(v=>v.name===r.name)||r)},text);
  res.discovery.catalogCount=catalog?.rows.length||0;
+ if(!catalog&&live?.access)res.discovery.access=live.access;
  res.discovery.majorCount=catalog?.majorCount;
  res.discovery.catalogTerm=catalog?catalog.year+'년 '+catalog.season:'';
  if(catalog){

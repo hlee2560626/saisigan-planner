@@ -93,6 +93,11 @@ function render(){
   const count=d.catalogCount??d.sectionCount;
   add(host,'p','공식 개설 분반 · '+(count?(d.catalogTerm||'')+' '+count+'개 확인'+(d.majorCount?' (해당 학과 '+d.majorCount+'개)':''):'학기·분반 자료 미확인'));
  }
+ if(report.discovery?.access){
+  const info=report.discovery.access;
+  const p=add(host,'p',info.term+' 학교 조회 안내 · '+info.text+' ');
+  const a=add(p,'a','학교 공지 보기');a.href=info.url;a.target='_blank';a.rel='noopener';
+ }
  if(report.catalogPlan)renderCatalogPlan(host,report.catalogPlan,activeFile(),snuInputs.get(activeFile())||{});
  if(report.snuDetails)renderSnu(host,report.snuDetails);
  el('auditView').querySelector('.official-proof')?.remove();
