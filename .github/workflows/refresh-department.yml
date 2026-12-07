@@ -1,0 +1,39 @@
+name: Refresh CAU and Pusan public catalogs
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 */6 * * *'
+permissions:
+  contents: write
+jobs:
+  refresh:
+    strategy:
+      fail-fast: false
+      matrix:
+        school: [cau, pusan]
+    concurrency: department-feed-${{ matrix.school }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests playwright
+      - if: matrix.school == 'pusan'
+        run: python -m playwright install chromium --with-deps
+      - run: python feed/refresh-department.py ${{ matrix.school }} /tmp/catalog.json
+      - name: Publish validated snapshot
+        env:
+          BRANCH: feed-${{ matrix.school }}
+        run: |
+          if git ls-remote --exit-code --heads origin "$BRANCH"; then
+            git fetch origin "$BRANCH"
+            git switch -C "$BRANCH" FETCH_HEAD
+          else
+            git switch --orphan "$BRANCH"
+          fi
+          cp /tmp/catalog.json catalog.json
+          git add catalog.json
+          git -c user.name='Saisigan Planner' -c user.email='noreply@users.noreply.github.com' commit -m 'Update official catalog snapshot'
+          git push origin "HEAD:refs/heads/$BRANCH"
