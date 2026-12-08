@@ -349,6 +349,7 @@ function renderCatalogPlan(panel,plan,file,saved){
    const row=add(facts,'p','');
    if(!item.ask){add(row,'span',item.label+' · '+item.source+(item.note?' ('+item.note+')':''));continue}
    const label=add(row,'label',item.label+' ');
+   if(item.note)add(row,'small',item.note);
    const input=add(label,item.type==='number'?'input':'select','');
    if(item.type==='number'){
     input.type='number';input.min=item.min;input.max=item.max;input.step='0.5';
@@ -362,7 +363,7 @@ function renderCatalogPlan(panel,plan,file,saved){
   if(fields.length){
    add(facts,'small','학교 졸업자가진단 또는 학과 승인 결과를 기준으로 입력하세요.');
    const apply=add(facts,'button','확인한 항목 반영');apply.type='button';
-   apply.onclick=()=>{if(fields.every(([,input])=>input.reportValidity()))update({evidence:Object.fromEntries(fields.map(([name,input])=>[name,input.value]))})};
+   apply.onclick=()=>{if(fields.every(([,input])=>input.reportValidity()))update({evidence:{...saved.evidence,...Object.fromEntries(fields.map(([name,input])=>[name,input.value]))}})};
   }
  }
  const mode=add(section,'button',plan.allowClosed?'잔여석 기준으로 보기':'좌석 무관으로 보기');mode.type='button';mode.onclick=()=>update({seatMode:plan.allowClosed?'open':'ideal'});

@@ -1,3 +1,4 @@
+import {cohortEvidence} from './cohort-evidence.mjs';
 import {planSnuSemester} from './snu-semester.mjs';
 import {catalogFor,documentedRules,catalogComparison,creditRules,detailedAudit,profileAudit} from './semester-catalog.mjs';
 import {getSnuFeed} from './snu-feed.mjs';
@@ -352,7 +353,8 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
  if(catalog){
   const rules=creditRules(data.rules);
   if(rules.length){
-   const evidence=known?.audit?profileAudit(known.audit,text,parsed.rows,catalog,rules,answers.evidence):null;
+   const personal=cohortEvidence(profile,text,parsed.rows,catalog,answers.evidence);
+   const evidence=known?.audit?profileAudit(known.audit,text,parsed.rows,catalog,rules,answers.evidence):personal;
    const detail=known?.details?await detailedAudit(known.details,text,parsed.rows,catalog):null;
    if(detail)rules.push(...detail.rules);
    const completed=new Set(parsed.rows.filter(r=>!r.pending).map(r=>courseKey(r.title)));
@@ -367,7 +369,7 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
    const assessment=(live?.assessment||[]).find(a=>!profile.historyRoute&&a.year===catalog.year&&a.season===catalog.season&&a.major===profile.major);
    if(assessment){
     const pass=parsed.rows.find(r=>!r.pending&&r.category.startsWith('전공')&&['A','A0','A+'].includes(r.grade)&&assessment.titles.includes(compact(r.title)));
-    if(pass&&!plan.unmet.length&&!parsed.flags.length)plan.conditionalGraduation=catalog.year+'년 '+catalog.season+' · 계획 과목 통과, 졸업논문제 합격 및 개인별 졸업심사 충족 시 졸업 가능';
+    if(!personal&&pass&&!plan.unmet.length&&!parsed.flags.length)plan.conditionalGraduation=catalog.year+'년 '+catalog.season+' · 계획 과목 통과, 졸업논문제 합격 및 개인별 졸업심사 충족 시 졸업 가능';
     plan.thesisEvidence=pass?pass.title+' '+pass.grade+' · 성적증명서 제출 대상 성적 충족. 졸업논문제 합격은 학교 심사 후 확정됩니다.':'지정 과목의 A 성적 증빙 미확인. 학과 공지에서 다른 인정 경로와 제출 여부를 확인하세요.';
     res.sources.push(['학과 졸업논문제 증빙 안내',assessment.url]);
    }
@@ -381,7 +383,13 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
     parsed.rows.filter(r=>r.pending).forEach(r=>res.checks.push(r.title+' 통과 가정'));
     const starting=rules.map(({name,goal,unit,count,url})=>({name,goal,unit,url,evidence:name+' '+goal+unit,amount:count(parsed.rows),missing:Math.max(0,goal-count(parsed.rows))}));
     for(const path of Object.values(res.paths)){path.starting=starting;path.missing=starting.filter(r=>r.missing);path.graduation='다음 학기 편람 공개 후 확정';}
-    res.sources.push(...known.audit.sources);
+    res.sources.push(...(personal?.sources??known.audit.sources));
+    if(personal){
+     const when=plan.eligible?catalog.year+"년 "+catalog.season+" 등록·통과 시 졸업 예상":"졸업 시점 미확정";
+     plan.conditionalGraduation=when;
+     if(plan.blocked.length)plan.conditionalGraduation="마감 전 "+(plan.baselineEligible?catalog.year+"년 "+catalog.season+" 졸업 예상":"졸업 시점 미확정")+" → 변경 후 "+when;
+     res.paths[plan.allowClosed?"ideal":"open"].graduation=when;
+    }
     res.checks=res.checks.filter(x=>x&&!/개설표 미확인|전체 규정 확인 전/.test(x));
    }
   }else res.checks.push('학번·전공에 적용되는 공식 졸업요건을 확인하지 못해 한 학기 계획 산정을 보류했습니다.');
