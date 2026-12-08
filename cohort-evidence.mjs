@@ -8,7 +8,7 @@ const policies=[{
  ],
  areas:['자기주도적성장','글로벌시민','창의적문제해결','협력적소통'],coreHours:15,forbidden:['통계학입문'],
  limitedGroups:[['교양볼링','교양스키','교양호신술','교양운동과다이어트','교양캠핑','교양골프','교양수상스포츠','교양재즈댄스','교양요가','내몸에맞는체질운동법','교양필라테스','건강과자전거','교양등산과하이킹','교양스노우보드','웨이트트레이닝','교양풋살'],['영화로이해하는무용예술','무용치료','생활무용','호흡을통한웰빙무용','타악실습기초Ⅰ','타악실습기초Ⅱ','마당극배워보기','발레의이해','영상으로보는발레','움직임에미치는영양학','건강과무용','발레를통한자세교정','무용음악제작','문화예술체험']],
- sources:[['교양 이수과정표 및 이수 제한','https://www.sookmyung.ac.kr/kr/news/important-notice.do?articleNo=77507&attachNo=28431&mode=download#page=19'],['등록학기 및 졸업심사','https://www.sookmyung.ac.kr/kr/university-life/graduate01.do']]
+ sources:[['교양교육과정 및 학번별 경과조치','https://www.sookmyung.ac.kr/kr/university-life/curriculum03.do'],['교양 이수과정표 및 이수 제한','https://www.sookmyung.ac.kr/kr/news/important-notice.do?articleNo=77507&attachNo=28431&mode=download#page=19'],['등록학기 및 졸업심사','https://www.sookmyung.ac.kr/kr/university-life/graduate01.do']]
 }];
 const norm=s=>String(s??'').normalize('NFKC').replace(/[\s·ㆍ]/g,'');
 export function cohortEvidence(profile,text,rows,catalog,answers={}){
@@ -28,7 +28,18 @@ export function cohortEvidence(profile,text,rows,catalog,answers={}){
  if(completed!=null)items.push({label:'완료 등록학기',ok:true,ask:false,source:'성적표 · '+completed+'학기'});
  const term=catalog.year+'년 '+catalog.season;
  const registered=status(term+' 정규등록',term+' 등록');
- record(term+' 기준 정규등록 '+spec.terms+'학기 이상',completed==null?null:completed>=spec.terms?true:completed+1<spec.terms?false:registered,'해당 학기 등록 여부를 포함한 학교 기록 기준');
+ const periods=new Map();
+ for(const line of lines){
+  const m=line.match(/^(20\d{2})년([12])학기정규등록:(등록|미등록|휴학|등록취소)$/);
+  if(m && (Number(m[1])<catalog.year || Number(m[1])===Number(catalog.year)&&m[2]+'학기'<=catalog.season)){
+   const key=m[1]+'-'+m[2];
+   periods.set(key,periods.has(key)&&periods.get(key)!==m[3]?'기록 불일치':m[3]);
+  }
+ }
+ const active=[...periods.values()].filter(s=>s==='등록').length;
+ const evidenced=active>=spec.terms&&!Array.from(periods.values()).includes('기록 불일치');
+ if(periods.size)items.push({label:'정규학기별 등록 내역',ok:true,ask:false,source:[...periods].map(([term,state])=>term+' '+state).join(', ')});
+ record(term+' 기준 정규등록 '+spec.terms+'학기 이상',evidenced?true:completed==null?null:completed>=spec.terms?true:completed+1<spec.terms?false:registered,'해당 학기 등록 여부를 포함한 학교 기록 기준');
  const avg=field('총 평점평균','누적 평점평균')?.match(/^([0-9.]+)\/([0-9.]+)$/);
  record('평점평균 '+spec.gpa+' 이상',avg&&+avg[2]===spec.scale?+avg[1]>=spec.gpa:null,avg?avg[0]:'누적 평점평균');
  const required=done.filter(r=>r.category==='교양필수');
@@ -44,7 +55,8 @@ export function cohortEvidence(profile,text,rows,catalog,answers={}){
  const verified=matched.filter(r=>names(r)&&!/이수인정/.test(names(r)));
  const capped=spec.limitedGroups.reduce((n,g)=>n+Math.max(0,verified.filter(r=>g.map(norm).includes(names(r))).reduce((a,r)=>a+r.hours,0)-2),0);
  const identifiedHours=verified.reduce((n,r)=>n+r.hours,0)-capped;
- record('교양핵심 영역별 이수',hits.length===spec.areas.length?true:status('교양핵심 영역별 이수'),hits.length+' / '+spec.areas.length+'개 영역 · 영역별 3학점 과목');
+ const requiredAreas=catalog.year>=2026?2:spec.areas.length;
+ record('교양핵심 영역별 이수',hits.length>=requiredAreas?true:status('교양핵심 영역별 이수'),hits.join(', ')+' · '+hits.length+'개 영역 확인 / 최소 '+requiredAreas+'개 · 영역별 3학점 과목');
  record('교양핵심 인정 '+spec.coreHours+'학점',identifiedHours>=spec.coreHours?true:status('교양핵심 인정 '+spec.coreHours+'학점'), '공식 영역 표기로 대조된 '+hours+'학점 · 학교 인정학점 및 수강 제한 대조');
  for(const label of ['졸업계획 제출','폭력예방교육 이수'])record(label,status(label),'');
  const approved=status('졸업논문제 합격','졸업논문제');
