@@ -93,6 +93,22 @@ export async function allocationRules(page,items,profile,url,pdf){
  return result;
 }
 
+export function admissionSummary(items,profile,url){
+ const cells=items.filter(i=>i.str?.trim()).map(i=>({text:i.str.replace(/\s/g,''),x:i.transform[4]+i.width/2,y:i.transform[5]}));
+ const body=cells.map(c=>c.text).join('');
+ if(!body.includes(profile.cohort+'학년도교과과정안내')||!body.includes('학부/학과:'+profile.major+'출력구분:주전공'))return [];
+ const labels={'졸업학점-신입':'총학점'};
+ const rules=[];
+ for(const c of cells){
+  if(!labels[c.text])continue;
+  const values=cells.filter(v=>Math.abs(v.x-c.x)<4&&c.y-v.y>5&&c.y-v.y<26&&/^\d{2,3}$/.test(v.text));
+  if(values.length===1)rules.push({name:labels[c.text],goal:Number(values[0].text),unit:'학점',url,evidence:profile.cohort+'학년도 '+profile.major+' 주전공 · '+c.text+' '+values[0].text});
+ }
+ const foundation=body.match(/\[전공기초\]\[심화전공:\d+영역(\d+)학점\/\(복수\)전공:\d+영역(\d+)학점이수/);
+ if(foundation&&foundation[1]===foundation[2])rules.push({name:'전공기초',goal:+foundation[1],unit:'학점',url,evidence:profile.cohort+'학년도 '+profile.major+' · '+foundation[0]});
+ return rules;
+}
+
 export async function readHandbooks(files,profile){
  if(!files?.length||profile.historyRoute)return [];
  const pdf=await import('./pdf.min.mjs');
@@ -106,7 +122,7 @@ export async function readHandbooks(files,profile){
    for(let i=1;i<=Math.min(document.numPages,90);i++){
     const page=await document.getPage(i),{items}=await page.getTextContent();
     const url=f.url+'#page='+i;
-    rules.push(...cohortRowRules(items,profile,url),...await allocationRules(page,items,profile,url,pdf));page.cleanup();
+    rules.push(...admissionSummary(items,profile,url),...cohortRowRules(items,profile,url),...await allocationRules(page,items,profile,url,pdf));page.cleanup();
    }
   }catch{}finally{if(document)await document.destroy()}
  }
