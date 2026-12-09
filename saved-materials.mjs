@@ -19,6 +19,22 @@ export async function collect(profile){
    data={...data,...second,sections:[...(data.sections||[]),...(second.sections||[])],assessment:second.assessment?.length?second.assessment:data.assessment};
   }catch{data.note='공식 학점표 재조회에도 실패했습니다. 졸업 시점 산정을 보류합니다.'}
  }
+ if(data.browserCatalog){
+  const request=await backend('catalog-request',{school:profile.school,major:profile.major});
+  if(request.id){
+   const status=document.querySelector('#status');
+   if(status)status.textContent='학교 공식 편람 조회를 기다리고 있어요. 조회가 끝나면 시간표가 자동으로 표시됩니다.';
+   const deadline=Date.now()+20*60000;
+   let result;
+   while(Date.now()<deadline){
+    result=await backend('catalog-result',{id:request.id}).catch(()=>({state:'pending'}));
+    if(result.state!=='pending')break;
+    await new Promise(resolve=>setTimeout(resolve,4500));
+   }
+   if(result?.state==='ready')data.sections.push(...result.rows);
+   else if(data.access)data.access={...data.access,text:'실시간 분반 조회를 완료하지 못했습니다. '+data.access.text};
+  }
+ }
  const rows=catalog.status==='fulfilled'?catalog.value.rows||[]:[];
  const sections=new Map();
  for(const r of rows){

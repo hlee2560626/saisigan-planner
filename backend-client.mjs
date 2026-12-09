@@ -1,7 +1,7 @@
 const origin='https://saisigan-campus-api.timelysmile3.chatgpt.site';
 export async function backend(route,input={}){
  const url=new URL('/api/'+route,origin);
- const auth=['code','verify','me','logout'].includes(route),method=auth&&route!=='me'?'POST':'GET';
+ const auth=['code','verify','me','logout'].includes(route),method=(auth&&route!=='me'||route==='catalog-request')?'POST':'GET';
  const headers={};
  if(auth&&sessionStorage.getItem('campus-session'))headers.Authorization='Bearer '+sessionStorage.getItem('campus-session');
  if(method==='POST')headers['Content-Type']='application/json';

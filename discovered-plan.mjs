@@ -159,7 +159,7 @@ function history(text){
  return {rows:[...rows.values()],flags};
 }
 export function times(raw){
- const s=raw.replace(/월\s*[~∼-]\s*금/g,'월화수목금').replace(/교시/g,'').replace(/\s/g,'');
+ const s=raw.replace(/,\s*(?=[월화수목금토일])/g,'/').replace(/월\s*[~∼-]\s*금/g,'월화수목금').replace(/교시/g,'').replace(/\s/g,'');
  if(/^(비동기|cyber|asynchronous)$/i.test(s))return {meetings:[],slots:[]};
  const halfGroups=[...s.matchAll(/([월화수목금토일])([0-9]{1,2}[AB](?:,[0-9]{1,2}[AB])*)/g)];
  if(halfGroups.length&&halfGroups.map(m=>m[0]).join('')===s){
