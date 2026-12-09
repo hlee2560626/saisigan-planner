@@ -10,7 +10,7 @@ async function post(path,data){
 const options=document.querySelector('plan-options');
 const termDifference=paths=>paths.open.end===null||paths.ideal.end===null?null:paths.open.end-paths.ideal.end;
 let report=null,version=0;
-const snuInputs=new WeakMap();
+const snuInputs=new WeakMap(),uploadIds=new WeakMap();
 const activeFile=()=>document.querySelector('[name=historyMode]:checked')?.value==='edit'?window.historyDraft?.file:el('kaistFile').files[0];
 function selectDomesticPaths(result){
  const pref=options.value;
@@ -40,7 +40,8 @@ async function calculate(){
  try{
   if(file.size>8*1024*1024)throw Error('8 MB 이하 파일을 선택하세요.');
   const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
-  const result=await post('university-plan',{school:currentSchool,snuAnswers:snuInputs.get(file),content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
+  if(!uploadIds.has(file))uploadIds.set(file,crypto.randomUUID());
+  const result=await post('university-plan',{school:currentSchool,snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
   if(request!==version)return;
   if(result.historyReview){window.dispatchEvent(new CustomEvent('edit-history-upload',{detail:result}));return}
   panels(result.school);

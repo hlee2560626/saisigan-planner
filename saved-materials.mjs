@@ -20,7 +20,7 @@ export async function collect(profile){
   }catch{data.note='공식 학점표 재조회에도 실패했습니다. 졸업 시점 산정을 보류합니다.'}
  }
  if(data.browserCatalog){
-  const request=await backend('catalog-request',{school:profile.school,major:profile.major});
+  const request=await backend('catalog-request',{school:profile.school,major:profile.major}).catch(()=>({}));
   if(request.id){
    const status=document.querySelector('#status');
    if(status)status.textContent='학교 공식 편람 조회를 기다리고 있어요. 조회가 끝나면 시간표가 자동으로 표시됩니다.';

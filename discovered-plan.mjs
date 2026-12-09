@@ -118,8 +118,8 @@ async function verifiedRules(docs,p){
  }
  return unambiguous([...exact,...accepted.values()].filter(r=>!conflicts.has(r.name)));
 }
-async function lookup(profile){
- const id=JSON.stringify(profile),entry=cache.get(id);
+async function lookup(profile,uploadId){
+ const id=JSON.stringify([profile,uploadId]),entry=cache.get(id);
  if(entry&&Date.now()<entry.until)return entry.promise;
  const promise=(async()=>{
   let data;
@@ -331,7 +331,7 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
  const parsed=history(text),known=documentedRules(profile);
  let catalog=await catalogFor(profile).catch(()=>null);
  const savedRules=known?{rules:known.rules,sections:[],sources:[['rule',known.rules[0].url]],note:known.verify}:null;
- const live=(!known||!catalog||catalog.refreshOnUpload)?await lookup(profile).catch(()=>null):null;
+ const live=(!known||!catalog||catalog.refreshOnUpload)?await lookup(profile,answers?.uploadId).catch(()=>null):null;
  const data=savedRules?{...savedRules,sections:live?.sections||[],sources:[...savedRules.sources,...(live?.sources||[])]}:live||{rules:[],sections:[],sources:[],note:'학번별 공식 요건 조회 응답 미확인'};
  const latest=data.sections.filter(r=>/^[12]학기$/.test(r.season)&&r.when&&r.section&&r.code&&r.url).sort((a,b)=>b.year-a.year||b.season.localeCompare(a.season))[0];
  if(latest){
