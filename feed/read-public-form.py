@@ -104,6 +104,6 @@ if __name__ == "__main__":
         except Exception as error:
             print(type(error).__name__)
             result = {"state":"failed","rows":[]}
-        if not api("catalog-finish?id="+job["id"], {"lease":job["lease"],"result":result})["accepted"]:
+        if not api("catalog-finish", {"id":job["id"],"lease":job["lease"],"result":result})["accepted"]:
             raise RuntimeError("조회 작업 유효기간 만료")
         print(result["state"], len(result["rows"]))
