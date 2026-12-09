@@ -6,6 +6,7 @@ export async function collect(profile){
  const saved=(await file.json()).find(v=>!profile.historyRoute&&profile.school===v.school&&profile.cohort===v.year&&profile.major===v.major);
  if(saved)return {handbook:saved.rules,sections:saved.sections,sources:[],rules:[],note:'공식 원문과 대조한 2026년 12월 1일 저장 자료 기준'};
  const input={school:profile.school,major:profile.major,cohort:profile.cohort,route:profile.historyRoute?'changed':'single'};
+ const submission=backend('catalog-request',{school:profile.school,major:profile.major}).catch(()=>({message:'공식 편람 조회 서버 연결 실패'}));
  const [discovery,catalog]=await Promise.allSettled([backend('discovery',input),backend('catalog',input)]);
 
  let data=discovery.status==='fulfilled'?discovery.value:{rules:[],sections:[],sources:[],note:'졸업요건 검색 서버 응답 미확인'};
@@ -19,12 +20,13 @@ export async function collect(profile){
    data={...data,...second,sections:[...(data.sections||[]),...(second.sections||[])],assessment:second.assessment?.length?second.assessment:data.assessment};
   }catch{data.note='공식 학점표 재조회에도 실패했습니다. 졸업 시점 산정을 보류합니다.'}
  }
- if(data.browserCatalog){
-  const request=await backend('catalog-request',{school:profile.school,major:profile.major}).catch(()=>({}));
+ const request=await submission;
+ if(data.browserCatalog||request.supported){
+  if(request.message)data.access={...data.access,text:request.message};
   if(request.id){
    const status=document.querySelector('#status');
-   if(status)status.textContent='학교 공식 편람 조회를 기다리고 있어요. 조회가 끝나면 시간표가 자동으로 표시됩니다.';
-   const deadline=Date.now()+20*60000;
+   if(status)status.textContent='학교 공식 편람에서 개설 분반을 조회하고 있습니다.';
+   const deadline=Date.now()+4*60000;
    let result;
    while(Date.now()<deadline){
     result=await backend('catalog-result',{id:request.id}).catch(()=>({state:'pending'}));
@@ -32,7 +34,7 @@ export async function collect(profile){
     await new Promise(resolve=>setTimeout(resolve,4500));
    }
    if(result?.state==='ready')data.sections.push(...result.rows);
-   else if(data.access)data.access={...data.access,text:'실시간 분반 조회를 완료하지 못했습니다. '+data.access.text};
+   else data.access={...data.access,text:result?.message||'공식 편람의 분반 응답을 받지 못했습니다. 다시 조회해 주세요.'};
   }
  }
  const rows=catalog.status==='fulfilled'?catalog.value.rows||[]:[];

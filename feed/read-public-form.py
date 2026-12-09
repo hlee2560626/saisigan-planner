@@ -93,11 +93,11 @@ def collect(job):
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "claim":
-        job = api("catalog-claim")["job"]
+        job = api("catalog-claim", {"id":os.environ["CATALOG_REQUEST_ID"]})["job"]
         if job:
             Path(sys.argv[2]).write_text(json.dumps(job))
         sys.exit(0)
-    job = json.loads(Path(sys.argv[1]).read_text()) if len(sys.argv)==2 else api("catalog-claim")["job"]
+    job = json.loads(Path(sys.argv[1]).read_text()) if len(sys.argv)==2 else api("catalog-claim", {"id":os.environ["CATALOG_REQUEST_ID"]})["job"]
     if job:
         try:
             result = collect(job)
