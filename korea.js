@@ -96,7 +96,7 @@ function render(){
  if(report.discovery?.access){
   const info=report.discovery.access;
   const p=add(host,'p',info.term+' 학교 조회 안내 · '+info.text+' ');
-  const a=add(p,'a','학교 공지 보기');a.href=info.url;a.target='_blank';a.rel='noopener';
+  const a=add(p,'a','학교 조회 페이지 열기');a.href=info.url;a.target='_blank';a.rel='noopener';
  }
  if(report.catalogPlan)renderCatalogPlan(host,report.catalogPlan,activeFile(),snuInputs.get(activeFile())||{});
  if(report.snuDetails)renderSnu(host,report.snuDetails);
@@ -104,8 +104,8 @@ function render(){
  if(report.discovery){
   const d=report.discovery;
   if(d.notices?.length){
-   const group=add(host,'details','');add(group,'summary','분반 시간 변경 공지 · 학점 대조 필요');
-   for(const r of d.notices){const a=add(group,'a',r.year+'년 '+r.season+' · '+r.title+' ('+r.section+') '+r.when);a.href=r.url;a.target='_blank';a.rel='noopener';add(group,'br','');}
+   const group=add(host,'details','');add(group,'summary','학교 분반 공지 · 추가 확인 필요');
+   for(const r of d.notices){const a=add(group,'a',r.year+'년 '+r.season+' · '+r.title+' ('+r.section+') '+r.when+(r.detail?' · '+r.detail:''));a.href=r.url;a.target='_blank';a.rel='noopener';add(group,'br','');}
   }
   if(d.sectionCount&&d.offerings)add(host,'small',Object.entries(d.offerings).map(([term,count])=>term+' '+count+'개 분반').join(' · '));
   if(!report.catalogPlan&&!path.terms.length)add(host,'p',options.value.seat==='open'?'공개 잔여석을 확인할 수 없습니다. 다음 학기 미리 짜기에서 공개 분반을 확인하세요.':d.note);
