@@ -383,6 +383,11 @@ function renderCatalogPlan(panel,plan,file,saved){
   }
   add(section,'p','빠진 분반 · '+names(plan.baseline.filter(r=>!current.has(r.key))));
   add(section,'p','새로 배치 · '+names(plan.selected.filter(r=>!old.has(r.key))));
+  for(const limit of plan.closureLimits||[]){
+   add(section,'p',limit.name+' '+limit.goal+'학점 중 최대 '+limit.ceiling+'학점 · 이번 편람에서 마감 가정 후 남은 과목: '+(limit.titles.join(', ')||'없음'));
+   add(section,'p','다른 수업을 모두 옮겨도 '+(limit.goal-limit.ceiling)+'학점이 남습니다. 이 요건은 이후 개설 학기에 채워야 합니다.');
+   if(!plan.baselineEligible)add(section,'p','마감 전에도 졸업 시점이 미확정이어서 이 변경으로 졸업이 몇 학기 늦어지는지는 계산할 수 없습니다.');
+  }
   const reset=add(section,'button','마감 가정 모두 해제');reset.type='button';reset.onclick=()=>update({closedSections:[]});
  }
  renderTimetable(add(section,'div',''),plan.selected,'요일별 시간표');

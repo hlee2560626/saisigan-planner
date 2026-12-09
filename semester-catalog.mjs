@@ -106,8 +106,25 @@ export function catalogComparison({catalog,history,rules,flags,answers={},times,
  const baseline=planSemester(spec);
  const blocked=answers.closedTerm===catalog.year+catalog.season&&Array.isArray(answers.closedSections)?answers.closedSections:[];
  const plan=blocked.length?planSemester({...spec,blocked,preferred:baseline.selected.map(r=>r.key)}):baseline;
+ // Ignore timetable conflicts to compute a generous upper bound. If even
+ // that falls short, moving unrelated classes cannot recover these credits.
+ const closureLimits=[];
+ if(blocked.length){
+  for(const rule of rules){
+   if(rule.unit!=='학점'||rule.group||rule.title||!plan.unmet.some(m=>m.name===rule.name))continue;
+   const options=rows.filter(r=>r.category===rule.name);
+   if(!options.some(r=>blocked.includes(r.key)&&baseline.selected.some(b=>b.key===r.key)))continue;
+   const courses=new Map();
+   for(const r of options){
+    if(blocked.includes(r.key)||history.some(h=>h.code===r.code||clean(h.title)===clean(r.title)))continue;
+    if(!courses.has(r.code)||r.hours>courses.get(r.code).hours)courses.set(r.code,r);
+   }
+   const ceiling=rule.count([...history,...courses.values()],1);
+   if(Number.isFinite(ceiling)&&ceiling<rule.goal)closureLimits.push({name:rule.name,goal:rule.goal,ceiling,titles:[...courses.values()].map(r=>r.title)});
+  }
+ }
  const entryRows=catalog.seatLookup?.groups?rows.map(r=>({key:r.key,title:r.title})):undefined;
- return {...plan,entryRows,feedStatus:catalog.feedStatus,baseline:baseline.selected,baselineEligible:baseline.eligible,baselineUnmet:baseline.unmet.length,blocked,verify,hasSeats,seatLookup:catalog.seatLookup,generic:true,historyFlags:flags};
+ return {...plan,closureLimits,entryRows,feedStatus:catalog.feedStatus,baseline:baseline.selected,baselineEligible:baseline.eligible,baselineUnmet:baseline.unmet.length,blocked,verify,hasSeats,seatLookup:catalog.seatLookup,generic:true,historyFlags:flags};
 }
 export async function detailedAudit(details,text,history,catalog){
  const map=await asset(details.areaFile);
