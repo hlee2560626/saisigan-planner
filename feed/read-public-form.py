@@ -21,14 +21,15 @@ def select(page, index, label):
         box.locator("../..").locator(".cl-combobox-button").click()
         page.get_by_role("option", name=label, exact=True).first.click(timeout=6000)
     if box.input_value() != label:
-        raise ValueError("편람 선택값 확인 필요")
+        raise ValueError("편람 선택값 확인 필요: " + label)
 
 
 def read_term(page, job, year, semester):
     form = job["form"]
     page.goto(job["url"], wait_until="domcontentloaded", timeout=35000)
     box = page.get_by_role("spinbutton")
-    box.wait_for(timeout=30000)
+    page.get_by_text("키워드", exact=True).first.wait_for(timeout=35000)
+    page.wait_for_function("document.querySelector('[role=spinbutton]')?.value?.length === 4")
     current = int(box.input_value())
     if abs(current-year) > 2:
         raise ValueError("편람 조회 연도 확인 필요")
@@ -38,10 +39,22 @@ def read_term(page, job, year, semester):
         page.locator(".cl-numbereditor-" + direction + ":visible").first.click()
     box.press("Enter")
     box.press("Tab")
-    select(page, 0, f"{semester}학기")
+    page.wait_for_timeout(800)
+    term = page.get_by_role("combobox").nth(0)
+    term.focus()
+    term.press("Home")
+    for _ in range((semester-1)*2):
+        term.press("ArrowDown")
+    term.press("Tab")
+    page.wait_for_timeout(1000)
+    if term.input_value() != f"{semester}학기":
+        raise ValueError("편람 학기 확인 필요")
     select(page, 1, form["division"])
+    page.wait_for_timeout(2400)
     select(page, 2, form["college"])
+    page.wait_for_timeout(1000)
     select(page, 3, form["department"])
+    page.wait_for_timeout(1000)
     with page.expect_response(lambda r: r.url.split("?")[0].endswith("/"+form["response"]), timeout=25000) as pending:
         page.get_by_text("조회", exact=True).first.click()
     raw = pending.value.json()[form["dataset"]]
@@ -72,7 +85,7 @@ def collect(job):
                 if rows:
                     return {"state": "ready", "rows": rows}
             except Exception as error:
-                print(y, s, type(error).__name__, flush=True)
+                print(y, s, type(error).__name__, str(error)[:180], flush=True)
     return {"state": "failed", "rows": []}
 
 
