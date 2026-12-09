@@ -3,7 +3,7 @@ import {getSnuFeed} from './snu-feed.mjs';
 const asset=async name=>(await fetch(new URL(name,import.meta.url))).json();
 const registry=await asset('semester-sources.json');
 const clean=x=>String(x??'').normalize('NFKC').replace(/\s+/g,'');
-const category=x=>({'basicmajorcourse':'전공기초','requiredmajorcourse':'전공필수',Major:'전공선택',전필:'전공필수',전선:'전공선택',교필:'교양필수',교선:'교양선택',일선:'일반선택'}[clean(x)]||clean(x));
+const category=x=>({'basicmajorcourse':'전공기초','requiredmajorcourse':'전공필수',Major:'전공선택',전기:'전공기초',전필:'전공필수',전선:'전공선택',교필:'교양필수',교선:'교양선택',일선:'일반선택'}[clean(x)]||clean(x));
 export function documentedRules(p){
  if(p.historyRoute)return null;
  const record=registry.profiles.find(r=>r.domain===p.domain&&r.major===p.major&&p.cohort>=r.start&&p.cohort<=r.end);
