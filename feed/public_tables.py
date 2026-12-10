@@ -31,7 +31,8 @@ def credit_rules(data, job, url):
                             colleges.add(row[0].removesuffix('대학')+'대학')
                 # Require the cohort heading immediately above the credit table.
                 prefix=compact(page.get_textbox((0,0,page.rect.width,table.bbox[1])))
-                if cohort and re.search(r'학번(?:이후)?\(?(20\d\d)~(20\d\d)',prefix) and '졸업학점' in rows[0]:
+                bounds=re.search(r'학번(?:이후)?\(?(20\d\d)~(20\d\d)',prefix)
+                if bounds and int(bounds[1])<=int(year)<=int(bounds[2]) and '졸업학점' in rows[0]:
                     candidates.append((index,rows))
     if len(colleges)!=1:return []
     college=colleges.pop()
@@ -49,7 +50,13 @@ def credit_rules(data, job, url):
         total=row[groups.index('졸업학점')]
         if not total.isdigit() or len(values)!=4 or values['전공']!=values['핵심전공']+values['심화전공']:continue
         values['총학점']=int(total)
-        return [dict(name=k,goal=v,unit='학점',url=f'{url}#page={index+1}',evidence=f'{year}학번 · {major} · {college} · {k} {v}학점') for k,v in values.items()]
+        rules=[dict(name=k,goal=v,unit='학점',url=f'{url}#page={index+1}',evidence=f'{year}학번 · {major} · {college} · {k} {v}학점') for k,v in values.items()]
+        if '전공심화' in headers and '부전공' in headers and '복수전공' in headers:
+            start=headers.index('전공심화');end=headers.index('부전공')
+            extra=[i for i in range(start,end) if rows[2][i]=='계' and row[i].isdigit()]
+            if len(extra)==1:
+                rules.append(dict(name='전공 이수경로 확인',goal=1,unit='조건',url=f'{url}#page={index+1}',evidence=f'{college} · 부전공·복수전공·교직 미이수 시 전공심화과정 추가 {row[extra[0]]}학점 · 개인 이수경로 확인 필요'))
+        return rules
     return []
 
 def guide(page,job):
@@ -71,7 +78,7 @@ def guide(page,job):
 def timetable(page,job,year,semester):
     page.goto(job['url'],wait_until='domcontentloaded',timeout=30000)
     def field(label,kind):
-        return page.locator('td').filter(has=page.get_by_text(label,exact=True)).locator('xpath=following-sibling::td[1]').locator(kind).first
+        return page.locator('td').filter(has=page.get_by_text(label,exact=True)).locator('xpath=following-sibling::td['+kind+'][1]').locator(kind).first
     yy=field('학년도','input');sem=field('학기','select');dept=field('개설학과전공','select')
     yy.fill(str(year));yy.press('Tab')
     sem.select_option(label=f'{semester}학기',timeout=12000)
