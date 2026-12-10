@@ -46,5 +46,11 @@ export async function collect(profile){
  }
  for(const r of data.sections)sections.set([r.year+'년 '+r.season,r.code,r.section].join('|'),r);
 
+ const track=handbook.find(r=>r.majorTracks);
+ if(track&&!profile.historyRoute){
+  const {deep,primary,secondary}=track.majorTracks;
+  const evidence='학과별 기준 · 심화전공 '+deep+'학점, 복수전공자의 주전공 '+primary+'학점, 복수전공으로 이수할 때 '+secondary+'학점';
+  handbook.push(profile.majorTrack==='deep'?{name:'전공',goal:deep,unit:'학점',url:track.url,evidence}:{name:'전공 이수경로 확인',goal:1,unit:'조건',url:track.url,evidence});
+ }
  return {...data,handbook,sections:[...sections.values()]};
 }

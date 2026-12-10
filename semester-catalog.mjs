@@ -156,7 +156,7 @@ export async function detailedAudit(details,text,history,catalog){
  return {rules,verify:missing.join('·')};
 }
 export function creditRules(rules){
- return rules.filter(r=>r.group||r.title||(!r.unit||r.unit==='학점')&&/^(총학점|전공|교양|일반선택|효원.*교양)/.test(r.name)).map(r=>({...r,count:items=>r.group?new Set(items.filter(i=>r.group.names?r.group.names.some(n=>clean(n)===clean(i.title)):category(i.category)===r.group.category).map(i=>clean(i.title))).size:r.title?Number(items.some(i=>clean(i.title)===clean(r.title)&&(!r.name.includes('전공')||category(i.category).startsWith('전공')))):items.reduce((n,i)=>n+(r.name==='총학점'||(r.name==='전공'||r.name==='교양'?category(i.category).includes(r.name):category(i.category)===r.name)?i.hours:0),0)}));
+ return rules.filter(r=>r.group||r.title||(!r.unit||r.unit==='학점')&&/^(총학점|전공|교양|일반선택|효원.*교양)/.test(r.name)).map(r=>({...r,count:items=>r.generalLimit&&r.name==='총학점'?items.reduce((sum,i)=>sum+i.hours,0)-Math.max(0,items.filter(i=>category(i.category).includes('교양')).reduce((sum,i)=>sum+i.hours,0)-r.generalLimit):r.group?new Set(items.filter(i=>r.group.names?r.group.names.some(n=>clean(n)===clean(i.title)):category(i.category)===r.group.category).map(i=>clean(i.title))).size:r.title?Number(items.some(i=>clean(i.title)===clean(r.title)&&(!r.name.includes('전공')||category(i.category).startsWith('전공')))):items.reduce((n,i)=>n+(r.name==='총학점'||(r.name==='전공'||r.name==='교양'?category(i.category).includes(r.name):category(i.category)===r.name)?i.hours:0),0)}));
 }
 
 // A profile supplies the cohort's course dictionary and evidence criteria.
