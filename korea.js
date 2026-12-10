@@ -104,6 +104,15 @@ function render(){
  el('auditView').querySelector('.official-proof')?.remove();
  if(report.discovery){
   const d=report.discovery;
+  if(d.creditSharing?.length){
+   const group=add(host,'details','');
+   add(group,'summary','전공으로 인정되는 타과 과목 '+d.creditSharing.length+'개');
+   const list=add(group,'ul','');
+   for(const course of d.creditSharing)add(list,'li',course.title+' · '+course.hours+'학점 · '+course.department);
+   const source=d.creditSharing[0];
+   add(group,'p','분반·수업시간·여석은 학교 편람에서 확인해야 합니다.');
+   const link=add(group,'a',source.term+' 전공 인정 공지');link.href=source.url;link.target='_blank';link.rel='noopener';
+  }
   if(d.notices?.length){
    const group=add(host,'details','');add(group,'summary','학교 분반 공지 · 추가 확인 필요');
    for(const r of d.notices){const a=add(group,'a',r.year+'년 '+r.season+' · '+r.title+' ('+r.section+') '+r.when+(r.detail?' · '+r.detail:''));a.href=r.url;a.target='_blank';a.rel='noopener';add(group,'br','');}
