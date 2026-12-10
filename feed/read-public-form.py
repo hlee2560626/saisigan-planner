@@ -83,8 +83,15 @@ def collect(job):
         page.on("dialog", lambda dialog: dialog.dismiss())
         if not job.get("form"):
             from public_tables import guide, timetable
-            rows = timetable(page, job, year, semester)
-            rules = guide(page, job)
+            rows, rules = [], []
+            try:
+                rows = timetable(page, job, year, semester)
+            except Exception as error:
+                print("timetable",type(error).__name__,flush=True)
+            try:
+                rules = guide(page, job)
+            except Exception as error:
+                print("guide",type(error).__name__,flush=True)
             return {"state":"ready" if rows or rules else "failed","rows":rows,"handbook":rules}
         for y, s in [(year + int(semester == 2), 3-semester), (year, semester)]:
             try:
@@ -111,4 +118,4 @@ if __name__ == "__main__":
             result = {"state":"failed","rows":[]}
         if not api("catalog-finish", {"id":job["id"],"lease":job["lease"],"result":result})["accepted"]:
             raise RuntimeError("조회 작업 유효기간 만료")
-        print(result["state"], len(result["rows"]))
+        print(result["state"], len(result["rows"]), "rules", len(result.get("handbook", [])))

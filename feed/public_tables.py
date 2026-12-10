@@ -1,6 +1,6 @@
 """Read labeled public timetable forms and cohort/college tables in official PDFs."""
 import re
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 import pymupdf
 
 def compact(value):
@@ -59,8 +59,53 @@ def credit_rules(data, job, url):
         return rules
     return []
 
+def academic_notices(page,job):
+    domain=job['domain']
+    page.goto('https://www.'+domain+'/',wait_until='domcontentloaded',timeout=18000)
+    # Navigation menus can be collapsed on the university home page.
+    board=page.locator('a[href]').filter(has_text=re.compile(r'^\s*(?:학사공지(?:사항)?|공지사항)\s*$')).first
+    board.wait_for(state='attached',timeout=10000)
+    url=board.evaluate('(a)=>a.href')
+    if not supported_url(url,domain):return []
+    page.goto(url,wait_until='domcontentloaded',timeout=18000)
+    forms=page.locator('form[action]').filter(has=page.locator('select')).all()
+    for form in forms:
+        field=form.locator('input[type=text][name]').first
+        subject=form.locator('option').filter(has_text=re.compile('^제목$')).first
+        if not field.count() or not subject.count():continue
+        action=form.evaluate('(f)=>f.action')
+        if not supported_url(action,domain):continue
+        params={field.get_attribute('name'):'졸업자가진단 서비스 오픈 안내',subject.locator('..').get_attribute('name'):subject.get_attribute('value')}
+        if form.get_attribute('method').lower()=='post':
+            res=page.request.post(action,form=params,timeout=18000)
+        else:res=page.request.get(action,params=params,timeout=18000)
+        if not res.ok:continue
+        from html.parser import HTMLParser
+        class Notices(HTMLParser):
+            def __init__(self):
+                super().__init__();self.href=None;self.parts=[];self.links=[]
+            def handle_starttag(self,tag,attrs):
+                if tag=='a':self.href=dict(attrs).get('href');self.parts=[]
+            def handle_data(self,value):
+                if self.href:self.parts.append(value)
+            def handle_endtag(self,tag):
+                if tag=='a' and self.href:
+                    title=compact(''.join(self.parts));u=urljoin(action,self.href)
+                    if job['year']+'학년도' in title and '졸업' in title and supported_url(u,domain):self.links.append(u)
+                    self.href=None
+        parser=Notices();parser.feed(res.text())
+        return list(dict.fromkeys(parser.links))[:3]
+    return []
+
 def guide(page,job):
-    for notice in job['notices']:
+    def notices():
+        yield from job['notices']
+        yield from academic_notices(page,job)
+    seen=set()
+    for notice in notices():
+        if notice in seen:continue
+        seen.add(notice)
+        print('official graduation notice',notice,flush=True)
         try:
             page.goto(notice,wait_until='domcontentloaded',timeout=12000)
             for a in page.locator('a[href]').filter(has_text=re.compile(job['year']+r'.*졸업\s*가이드.*\.pdf',re.I)).all():
