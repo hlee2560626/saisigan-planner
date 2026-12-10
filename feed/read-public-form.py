@@ -87,11 +87,14 @@ def collect(job):
             try:
                 rows = timetable(page, job, year, semester)
             except Exception as error:
-                print("timetable",type(error).__name__,flush=True)
+                print("timetable",str(error)[:300],flush=True)
             try:
                 rules = guide(page, job)
             except Exception as error:
                 print("guide",type(error).__name__,flush=True)
+            if not rows:
+                try:rows=timetable(page,job,year,semester)
+                except Exception as error:print("timetable retry",str(error)[:300],flush=True)
             return {"state":"ready" if rows or rules else "failed","rows":rows,"handbook":rules}
         for y, s in [(year + int(semester == 2), 3-semester), (year, semester)]:
             try:

@@ -125,11 +125,15 @@ def timetable(page,job,year,semester):
     def field(label,kind):
         return page.locator('td').filter(has=page.get_by_text(label,exact=True)).locator('xpath=following-sibling::td['+kind+'][1]').locator(kind).first
     yy=field('학년도','input');sem=field('학기','select');dept=field('개설학과전공','select')
-    yy.fill(str(year));yy.press('Tab')
+    sem.locator('option').filter(has_text=f'{semester}학기').first.wait_for(state='attached',timeout=20000)
+    page.wait_for_load_state('networkidle',timeout=15000)
+    if yy.input_value()!=str(year):
+        yy.fill(str(year));yy.press('Tab');page.wait_for_load_state('networkidle',timeout=15000)
     sem.select_option(label=f'{semester}학기',timeout=12000)
     option=dept.locator('option').filter(has_text=re.compile(r'^(?:\[대학\])?'+re.escape(job['major'])+'$')).first
-    option.wait_for(state='attached',timeout=12000)
+    option.wait_for(state='attached',timeout=22000)
     dept.select_option(option.get_attribute('value'))
+    page.wait_for_load_state('networkidle',timeout=15000)
     page.get_by_role('button',name='조회',exact=True).click()
     page.locator('tr').filter(has=page.get_by_text(job['major'],exact=True)).first.wait_for(timeout=18000)
     if yy.input_value()!=str(year) or sem.locator('option:checked').inner_text()!=f'{semester}학기':return []
