@@ -31,12 +31,12 @@ options.addEventListener('planchange',async()=>{
 });
 
 
-async function calculate(){
+async function calculate(activation){
  el('scenarioHost').planSubscription?.abort();
  const editing=document.querySelector('[name=historyMode]:checked')?.value==='edit';
  const file=editing?window.historyDraft?.file:el('kaistFile').files[0],request=++version;report=null;el('report').hidden=true;
  el('retryPlan').hidden=true;el('fileName').hidden=!file;el('fileName').textContent=file?.name??'선택한 파일 없음';el('gmuFrame').replaceChildren();panels(currentSchool);if(!file)return;
- el('status').textContent='성적표의 학교·학번을 확인하고 있습니다. 신규 과정은 공식 졸업요건과 개설표를 검색하므로 몇 분 걸릴 수 있습니다…';
+ el('status').textContent=activation==='closure'||activation==='restore'?'분반 변경 후 시간표와 남은 졸업요건을 계산하고 있어요.':'성적표의 학교·학번을 확인하고 있습니다. 신규 과정은 공식 졸업요건과 개설표를 검색하므로 몇 분 걸릴 수 있습니다…';
  try{
   if(file.size>8*1024*1024)throw Error('8 MB 이하 파일을 선택하세요.');
   const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
@@ -61,6 +61,13 @@ async function calculate(){
   configureCau(result.school==='CAU');
   if(result.variants)selectDomesticPaths(result);
   report=result;selectView('scheduleView');el('report').hidden=false;el('status').textContent=(result.school==='KAIST'?'한국과학기술원 · '+result.major:(result.schoolName??(result.school==='HANSEO'?'한서대학교':result.school==='CAU'?'중앙대학교 서울':result.school==='KNOU'?'한국방송통신대학교':'한국기술교육대학교'))+' · '+result.major)+' · '+result.cohort+'학번';render();
+  if(activation?.type==='change'&&document.activeElement?.id==='startSample'){
+   el('report').tabIndex=-1;el('report').focus({preventScroll:true});el('report').scrollIntoView({block:'start'});
+  }
+  if(activation==='closure'||activation==='restore'){
+   const target=el('report').querySelector(activation==='closure'?'.closure-outcome':'.closure-picker summary');
+   if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'center'});}
+  }
  }catch(e){if(request===version){el('status').textContent=e.network?'분석 서버와 연결이 끊겼습니다. 선택한 파일은 유지됩니다.':e.message;el('retryPlan').hidden=!(e.network||e.retry)}}
 
 }
@@ -323,6 +330,16 @@ function renderSnu(host,{questions,waivable,nextPlan}){
 
 function renderCatalogPlan(panel,plan,file,saved){
  const section=add(panel,'section','');
+ const update=(patch,activation)=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate(activation)};
+ if(plan.selected.length){
+  const picker=add(section,'details','','closure-picker');
+  add(picker,'summary','분반 마감 시 대안 보기');
+  for(const r of plan.selected){
+   const choose=add(picker,'button',r.title+' '+r.section+' 마감 가정');
+   choose.type='button';
+   choose.onclick=()=>update({closedSections:[...new Set([...plan.blocked,r.key])]},'closure');
+  }
+ }
  add(section,'h4',plan.year+'년 '+plan.season+' 공식 편람 · '+(plan.current?'다음 학기 계획':'최근 학기 분반으로 미리 짜기'));
  add(section,'p',(plan.current?'':'다음 학기 개설 여부는 미확정입니다. ')+plan.at.slice(0,16).replace('T',' ')+' 기준 · '+(plan.generic?'대조 대상 ':'학부 ')+plan.total.toLocaleString()+'개 분반');
  if(plan.feedStatus)add(section,'small',plan.feedStatus+' · 표시 기준시점 이후 인원은 달라질 수 있습니다.');
@@ -337,7 +354,7 @@ function renderCatalogPlan(panel,plan,file,saved){
   const link=add(section,'a','학교에서 분반별 인원 확인');link.href=plan.seatLookup.url;link.target='_blank';link.rel='noopener';
   add(section,'small',plan.seatLookup.instructions);
  }
- const update=patch=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate()};
+
  if(plan.entryRows?.length){
   const detail=add(section,'details','');add(detail,'summary','학교에서 확인한 여석 반영');
   add(detail,'p','학교 화면에서 지금 확인한 본인 배정구분의 잔여석을 입력하세요. 입력값은 30분 동안 계산에 사용합니다.');
@@ -382,6 +399,9 @@ function renderCatalogPlan(panel,plan,file,saved){
  else add(section,'p',(plan.allowClosed?'좌석 무관 · ':'표시 여석 기준 · ')+(plan.eligible?'표시된 과목을 모두 등록·통과하면 한 학기 안에 졸업요건 충족 예상':plan.generic&&!plan.unmet.length?'확인한 수강요건 충족 · 최종 졸업 판정 보류':'이번 조합에서 졸업요건 충족을 확인하지 못했습니다.'));
  if(plan.hasSeats===false&&plan.eligible)add(section,'p','시간과 졸업요건이 맞습니다. 실제 등록 가능 여부는 여석 확인 후 결정됩니다.');
  if(plan.blocked.length){
+  const limits=plan.closureLimits||[];
+  const heading=add(section,'h4',limits.length?limits.map(r=>r.name+' '+(r.goal-r.ceiling)+'학점 남음').join(' · '):'분반 변경 결과','closure-outcome');
+  heading.tabIndex=-1;
   const old=new Set(plan.baseline.map(r=>r.key)),current=new Set(plan.selected.map(r=>r.key));
   const names=arr=>arr.map(r=>r.title+' '+r.section).join(', ')||'없음';
   if(!plan.generic)add(section,'p','마감 전 '+(plan.baselineEligible?'한 학기 충족 예상':'충족 미확인')+' → 변경 후 '+(plan.eligible?'한 학기 충족 예상':'충족 미확인'));
@@ -394,16 +414,16 @@ function renderCatalogPlan(panel,plan,file,saved){
   add(section,'p','새로 배치 · '+names(plan.selected.filter(r=>!old.has(r.key))));
   for(const limit of plan.closureLimits||[]){
    add(section,'p',limit.name+' '+limit.goal+'학점 중 최대 '+limit.ceiling+'학점 · 이번 편람에서 마감 가정 후 남은 과목: '+(limit.titles.join(', ')||'없음'));
-   add(section,'p','다른 수업을 모두 옮겨도 '+(limit.goal-limit.ceiling)+'학점이 남습니다. 이 요건은 이후 개설 학기에 채워야 합니다.');
+
    if(!plan.baselineEligible)add(section,'p','마감 전에도 졸업 시점이 미확정이어서 이 변경으로 졸업이 몇 학기 늦어지는지는 계산할 수 없습니다.');
   }
-  const reset=add(section,'button','마감 가정 모두 해제');reset.type='button';reset.onclick=()=>update({closedSections:[]});
+  const reset=add(section,'button','마감 가정 모두 해제');reset.type='button';reset.onclick=()=>update({closedSections:[]},'restore');
  }
  renderTimetable(add(section,'div',''),plan.selected,'요일별 시간표');
  for(const r of plan.selected){
   const p=add(section,'p',r.title+' '+r.section+' · '+(r.instructor||'교수 미정')+' · '+r.when+' · 여석 '+(r.seats??'미확인')+' ');
   if(r.seatNote)add(p,'small',r.seatNote);
-  const close=add(p,'button','마감으로 보고 다시 짜기');close.type='button';close.onclick=()=>update({closedSections:[...new Set([...plan.blocked,r.key])]});
+
   if(plan.thesisEvidence&&!/선수과목/.test(r.note||''))add(section,'small',r.title+' '+r.section+' · 공식 분반 유의사항에 선수과목 표기 없음');
   if(r.note?.trim()){const detail=add(section,'details','');add(detail,'summary',r.title+' 수강 유의사항');add(detail,'p',r.note)}
  }

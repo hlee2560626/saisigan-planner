@@ -71,3 +71,7 @@
 .history-actions .import-history,.sample-link{position:relative;display:inline-flex;align-items:center;min-height:44px;color:var(--green);font-size:.9rem;text-decoration:underline;cursor:pointer}
 .import-history input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .import-history:focus-within{outline:2px solid var(--green)}
+
+.closure-picker summary{cursor:pointer;font-weight:700;color:#165b56;padding:.65rem 0}
+.closure-picker button{display:block;width:100%;min-height:44px;text-align:left;margin:.35rem 0}
+.closure-outcome{color:#154e49;border-left:4px solid #30786e;padding:.65rem .85rem;background:#eef6f3;border-radius:.4rem}
