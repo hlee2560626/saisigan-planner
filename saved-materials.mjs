@@ -12,13 +12,16 @@ export async function collect(profile){
  let data=discovery.status==='fulfilled'?discovery.value:{rules:[],sections:[],sources:[],note:'졸업요건 검색 서버 응답 미확인'};
  const read=async d=>d.handbook?.length?d.handbook:await readHandbooks(d.documents,profile);
  let handbook=await read(data);
- if(!profile.historyRoute&&!handbook.length&&(!data.rules?.length||data.documents?.length)){
+ const catalogRows=catalog.status==='fulfilled'?catalog.value.rows||[]:[];
+ const missingTimetable=!data.browserCatalog&&!data.sections?.length&&!catalogRows.some(r=>(r.department||r.major)===profile.major&&r.section&&r.when);
+ const missingHandbook=!profile.historyRoute&&!handbook.length&&(!data.rules?.length||data.documents?.length);
+ if(missingTimetable||missingHandbook){
   // A partial discovery response must not discard the separately fetched timetable.
   try{
    const second=await backend('discovery',input);
-   handbook=await read(second);
-   data={...data,...second,sections:[...(data.sections||[]),...(second.sections||[])],assessment:second.assessment?.length?second.assessment:data.assessment};
-  }catch{data.note='공식 학점표 재조회에도 실패했습니다. 졸업 시점 산정을 보류합니다.'}
+   if(!handbook.length)handbook=await read(second);
+   data={...data,...second,rules:second.rules?.length?second.rules:data.rules,sources:[...(data.sources||[]),...(second.sources||[])],sections:[...(data.sections||[]),...(second.sections||[])],assessment:second.assessment?.length?second.assessment:data.assessment};
+  }catch{data.note='일부 공식 자료를 다시 조회하지 못했습니다. 확인한 자료로만 계산합니다.'}
  }
  const request=await submission;
  if(data.browserCatalog||request.supported){
