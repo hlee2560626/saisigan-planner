@@ -136,6 +136,26 @@ export function areaCreditRules(items,profile,url,cohortTitle){
  return result;
 }
 
+export function majorAllocation(items,profile,url){
+ const cells=items.filter(v=>v.str?.trim()).map(v=>({s:v.str.replace(/\s/g,''),x:v.transform[4]+v.width/2,y:v.transform[5]}));
+ const row=cells.filter(v=>v.s===profile.major);
+ if(row.length!==1)return [];
+ const names=cells.filter(v=>v.s==='전공과목'&&v.y>row[0].y);
+ if(names.length!==1)return [];
+ const heading=names[0];
+ const pageTitle=cells.filter(v=>v.y>heading.y&&v.y-heading.y<70);
+ if(!pageTitle.some(v=>v.s===String(profile.cohort)&&pageTitle.some(t=>t.s==='교육과정'&&Math.abs(t.y-v.y)<2)))return [];
+ const headers=cells.filter(v=>v.y<heading.y&&heading.y-v.y<35);
+ const sub=headers.filter(v=>['필수','선택','소계'].includes(v.s)&&Math.abs(v.x-heading.x)<30).sort((a,b)=>a.x-b.x);
+ const total=headers.find(v=>v.s==='졸업최저'&&headers.some(t=>t.s==='이수학점'&&Math.abs(t.x-v.x)<3));
+ if(!total||sub.map(v=>v.s).join()!=='필수,선택,소계')return [];
+ const values=[...sub,total].map(col=>cells.filter(v=>Math.abs(v.x-col.x)<4&&Math.abs(v.y-row[0].y)<3&&/^\d{1,3}$/.test(v.s)));
+ if(values.some(v=>v.length!==1))return [];
+ const [required,elective,major,credits]=values.map(v=>Number(v[0].s));
+ if(required+elective!==major||major>credits||credits<=0)return [];
+ return ['전공필수','전공선택','전공','총학점'].map((name,i)=>({name,goal:Number(values[i][0].s),unit:'학점',url,evidence:profile.cohort+' 교육과정 · '+profile.major+' · '+name+' '+values[i][0].s}));
+}
+
 export async function readHandbooks(files,profile){
  if(!files?.length||profile.historyRoute)return [];
  const pdf=await import('./pdf.min.mjs');
@@ -151,7 +171,7 @@ export async function readHandbooks(files,profile){
     const page=await document.getPage(i),{items}=await page.getTextContent();
     const url=f.url+'#page='+i;
     if(i===1)cohortTitle=items.map(c=>c.str.replace(/\s/g,'')).join('').includes(profile.cohort+'학년도학사과정교육과정');
-    rules.push(...areaCreditRules(items,profile,url,cohortTitle),...admissionSummary(items,profile,url),...cohortRowRules(items,profile,url),...await allocationRules(page,items,profile,url,pdf));page.cleanup();
+    rules.push(...majorAllocation(items,profile,url),...areaCreditRules(items,profile,url,cohortTitle),...admissionSummary(items,profile,url),...cohortRowRules(items,profile,url),...await allocationRules(page,items,profile,url,pdf));page.cleanup();
    }
   }catch{}finally{if(document)await document.destroy()}
  }
