@@ -8,11 +8,15 @@ export async function collect(profile){
  if(saved)return {handbook:saved.rules,sections:saved.sections,sources:[],rules:[],note:'공식 원문과 대조한 2026년 12월 1일 저장 자료 기준'};
  const input={school:profile.school,major:profile.major,cohort:profile.cohort,route:profile.historyRoute?'changed':'single'};
  const submission=backend('catalog-request',{school:profile.school,major:profile.major}).catch(()=>({message:'공식 편람 조회 서버 연결 실패'}));
- const [discovery,catalog]=await Promise.allSettled([backend('discovery',input),backend('catalog',input)]);
+ const [discovery,catalog,reference]=await Promise.allSettled([backend('discovery',input),backend('catalog',input),profile.historyRoute?null:backend('official-sources',input)]);
 
  let data=discovery.status==='fulfilled'?discovery.value:{rules:[],sections:[],sources:[],note:'졸업요건 검색 서버 응답 미확인'};
  const read=async d=>d.handbook?.length?d.handbook:await readHandbooks(d.documents,profile);
- let handbook=await read(data);
+ const indexed=reference.status==='fulfilled'?reference.value:null;
+ const recoveredRules=indexed?await read(indexed):[];
+ const combineRules=(primary,extra)=>[...primary,...extra.filter(r=>!primary.some(p=>p.name===r.name))];
+ let handbook=combineRules(await read(data),recoveredRules);
+ if(indexed)data.sections=[...(indexed.sections||[]),...(data.sections||[])];
  const catalogRows=catalog.status==='fulfilled'?catalog.value.rows||[]:[];
  const missingTimetable=!data.browserCatalog&&!data.sections?.length&&!catalogRows.some(r=>(r.department||r.major)===profile.major&&r.section&&r.when);
  const missingHandbook=!profile.historyRoute&&!handbook.length&&(!data.rules?.length||data.documents?.length);
@@ -20,7 +24,7 @@ export async function collect(profile){
   // A partial discovery response must not discard the separately fetched timetable.
   try{
    const second=await backend('discovery',input);
-   if(!handbook.length)handbook=await read(second);
+   handbook=combineRules(await read(second),handbook);
    data={...data,...second,rules:second.rules?.length?second.rules:data.rules,sources:[...(data.sources||[]),...(second.sources||[])],sections:[...(data.sections||[]),...(second.sections||[])],assessment:second.assessment?.length?second.assessment:data.assessment};
   }catch{data.note='일부 공식 자료를 다시 조회하지 못했습니다. 확인한 자료로만 계산합니다.'}
  }
