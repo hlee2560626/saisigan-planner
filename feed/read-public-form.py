@@ -79,8 +79,13 @@ def collect(job):
     semester = 1 if 3 <= today.month < 9 else 2
     with sync_playwright() as driver:
         browser = driver.chromium.launch(channel="chrome")
-        page = browser.new_page()
+        page = browser.new_page(locale="ko-KR")
         page.on("dialog", lambda dialog: dialog.dismiss())
+        if not job.get("form"):
+            from public_tables import guide, timetable
+            rows = timetable(page, job, year, semester)
+            rules = guide(page, job)
+            return {"state":"ready" if rows or rules else "failed","rows":rows,"handbook":rules}
         for y, s in [(year + int(semester == 2), 3-semester), (year, semester)]:
             try:
                 rows = read_term(page, job, y, s)

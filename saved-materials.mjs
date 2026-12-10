@@ -7,7 +7,7 @@ export async function collect(profile){
  const saved=(await file.json()).find(v=>!profile.historyRoute&&profile.school===v.school&&profile.cohort===v.year&&profile.major===v.major);
  if(saved)return {handbook:saved.rules,sections:saved.sections,sources:[],rules:[],note:'공식 원문과 대조한 2026년 12월 1일 저장 자료 기준'};
  const input={school:profile.school,major:profile.major,cohort:profile.cohort,route:profile.historyRoute?'changed':'single'};
- const submission=backend('catalog-request',{school:profile.school,major:profile.major}).catch(()=>({message:'공식 편람 조회 서버 연결 실패'}));
+ const submission=backend('catalog-request',{...input,cohort:profile.historyRoute?undefined:profile.cohort}).catch(()=>({message:'공식 편람 조회 서버 연결 실패'}));
  const [discovery,catalog,reference]=await Promise.allSettled([backend('discovery',input),backend('catalog',input),profile.historyRoute?null:backend('official-sources',input)]);
 
  let data=discovery.status==='fulfilled'?discovery.value:{rules:[],sections:[],sources:[],note:'졸업요건 검색 서버 응답 미확인'};
@@ -41,7 +41,7 @@ export async function collect(profile){
     if(result.state!=='pending')break;
     await new Promise(resolve=>setTimeout(resolve,4500));
    }
-   if(result?.state==='ready')data.sections.push(...result.rows);
+   if(result?.state==='ready'){data.sections.push(...result.rows);handbook=combineRules(result.handbook||[],handbook);}
    else data.access={...data.access,text:result?.message||'공식 편람의 분반 응답을 받지 못했습니다. 다시 조회해 주세요.'};
   }
  }

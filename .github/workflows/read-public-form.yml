@@ -25,7 +25,7 @@ jobs:
           CATALOG_REQUEST_ID: ${{ inputs.request_id }}
           CATALOG_WORKER_TOKEN: ${{ secrets.CATALOG_WORKER_TOKEN }}
       - if: steps.claim.outputs.pending == 'true'
-        run: pip install --quiet playwright
+        run: pip install --quiet playwright pymupdf
       - if: steps.claim.outputs.pending == 'true'
         run: python feed/read-public-form.py "$RUNNER_TEMP/job.json"
         env:

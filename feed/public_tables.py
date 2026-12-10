@@ -1,0 +1,92 @@
+"""Read labeled public timetable forms and cohort/college tables in official PDFs."""
+import re
+from urllib.parse import urlparse
+import pymupdf
+
+def compact(value):
+    return re.sub(r'\s+', '', value or '')
+
+def supported_url(url, domain):
+    parsed = urlparse(url)
+    return parsed.scheme == 'https' and parsed.hostname and (parsed.hostname == domain or parsed.hostname.endswith('.' + domain))
+
+def credit_rules(data, job, url):
+    year, major = str(job['year']), job['major']
+    with pymupdf.open(stream=data, filetype='pdf') as doc:
+        if len(doc)>150 or '졸업가이드' not in compact(doc[0].get_text()):
+            return []
+        colleges, candidates = set(), []
+        for index, page in enumerate(doc):
+            content = compact(page.get_text())
+            scope = re.findall(r'(20\d\d)~(20\d\d)', content)
+            cohort = any(int(lo)<=int(year)<=int(hi) for lo,hi in scope)
+            if major not in content and not (cohort and '전공심화' in content):
+                continue
+            for table in page.find_tables().tables:
+                rows = [[compact(v) for v in r] for r in table.extract()]
+                if not rows: continue
+                if rows[0][0]=='대학' and '학과' in rows[0][1]:
+                    for row in rows[1:]:
+                        if major in re.split(r'[,，]',row[1]) and row[0]:
+                            colleges.add(row[0].removesuffix('대학')+'대학')
+                # Require the cohort heading immediately above the credit table.
+                prefix=compact(page.get_textbox((0,0,page.rect.width,table.bbox[1])))
+                if cohort and re.search(r'학번(?:이후)?\(?(20\d\d)~(20\d\d)',prefix) and '졸업학점' in rows[0]:
+                    candidates.append((index,rows))
+    if len(colleges)!=1:return []
+    college=colleges.pop()
+    for index,rows in candidates:
+        entries=[r for r in rows[3:] if r[0]==college and not r[1]]
+        if len(entries)!=1:continue
+        row=entries[0];groups=rows[0];headers=rows[1]
+        specs=[('교양','계','교양'),('전공','핵심','핵심전공'),('전공','심화','심화전공'),('전공','계','전공')]
+        values={}
+        for group,sub,name in specs:
+            if group not in groups:break
+            start=groups.index(group);end=next((i for i in range(start+1,len(groups)) if groups[i]),len(groups))
+            cols=[i for i in range(start,end) if headers[i]==sub]
+            if len(cols)==1 and row[cols[0]].isdigit():values[name]=int(row[cols[0]])
+        total=row[groups.index('졸업학점')]
+        if not total.isdigit() or len(values)!=4 or values['전공']!=values['핵심전공']+values['심화전공']:continue
+        values['총학점']=int(total)
+        return [dict(name=k,goal=v,unit='학점',url=f'{url}#page={index+1}',evidence=f'{year}학번 · {major} · {college} · {k} {v}학점') for k,v in values.items()]
+    return []
+
+def guide(page,job):
+    for notice in job['notices']:
+        try:
+            page.goto(notice,wait_until='domcontentloaded',timeout=12000)
+            for a in page.locator('a[href]').filter(has_text=re.compile(job['year']+r'.*졸업\s*가이드.*\.pdf',re.I)).all():
+                url=a.evaluate('(a)=>a.href')
+                if not supported_url(url,job['domain']):continue
+                res=page.request.get(url,timeout=16000,max_redirects=0)
+                if res.ok and int(res.headers.get('content-length',0))<6000000:
+                    data=res.body()
+                    if data.startswith(b'%PDF') and len(data)<6000000:
+                        rules=credit_rules(data,job,url)
+                        if rules:return rules
+        except Exception as e:print('graduation guide',type(e).__name__,flush=True)
+    return []
+
+def timetable(page,job,year,semester):
+    page.goto(job['url'],wait_until='domcontentloaded',timeout=30000)
+    def field(label,kind):
+        return page.locator('td').filter(has=page.get_by_text(label,exact=True)).locator('xpath=following-sibling::td[1]').locator(kind).first
+    yy=field('학년도','input');sem=field('학기','select');dept=field('개설학과전공','select')
+    yy.fill(str(year));yy.press('Tab')
+    sem.select_option(label=f'{semester}학기',timeout=12000)
+    option=dept.locator('option').filter(has_text=re.compile(r'^(?:\[대학\])?'+re.escape(job['major'])+'$')).first
+    option.wait_for(state='attached',timeout=12000)
+    dept.select_option(option.get_attribute('value'))
+    page.get_by_role('button',name='조회',exact=True).click()
+    page.locator('tr').filter(has=page.get_by_text(job['major'],exact=True)).first.wait_for(timeout=18000)
+    if yy.input_value()!=str(year) or sem.locator('option:checked').inner_text()!=f'{semester}학기':return []
+    matrix=page.locator('tr').evaluate_all('(rs)=>rs.map(r=>Array.from(r.cells,c=>c.innerText.trim()))')
+    headers=next(r for r in matrix if {'개설학과전공','학수번호','교과목명','분반','시간표'}.issubset(r))
+    rows={}
+    for cells in matrix:
+        r=dict(zip(headers,cells))
+        if len(cells)!=len(headers) or r['개설학과전공']!=job['major'] or not r['시간표'] or not r['분반'].isdigit():continue
+        row=dict(department=job['major'],year=year,season=f'{semester}학기',title=r['교과목명'],section=r['분반'],code=r['학수번호'],category=r['이수구분'],hours=float(r['학점/이론/실습'].split('/')[0]),when=r['시간표'],instructor=r.get('담당교수',''),campus=r.get('캠퍼스',''),room=r.get('강의실',''),url=job['url'],departmentQuery=True)
+        rows[(row['code'],row['section'])]=row
+    return list(rows.values())
