@@ -109,6 +109,33 @@ export function admissionSummary(items,profile,url){
  return rules;
 }
 
+// Shared grid used by undergraduate curricula with a separate basic-major row.
+export function areaCreditRules(items,profile,url,cohortTitle){
+ if(!cohortTitle)return [];
+ const cells=items.filter(i=>i.str?.trim()).map(i=>({s:i.str.replace(/\s/g,''),x:i.transform[4]+i.width/2,y:i.transform[5]}));
+ const body=cells.map(c=>c.s).join('');
+ const major=profile.major.replace(/(?:전공|과)$/,'');
+ if(!major||!body.includes(major+'전공(Department')&&!body.includes(profile.major+'(Department'))return [];
+ if(!body.includes('영역별이수학점표'))return [];
+ const header=cells.find(c=>c.s==='(합계)'),basic=cells.find(c=>c.s==='기본전공');
+ if(!header||!basic||basic.y>=header.y)return [];
+ const near=(c,x,delta)=>Math.abs(c.x-x)<delta;
+ const above=cells.filter(c=>c.y>=header.y-4&&c.y<header.y+32);
+ if(!['졸업','학점'].every(t=>above.some(c=>c.s===t&&near(c,header.x,3))))return [];
+ const numbers=cells.filter(c=>/^\d{1,3}$/.test(c.s)&&c.y<header.y-6&&c.y>=basic.y-4);
+ const total=numbers.filter(c=>near(c,header.x,13));
+ if(total.length!==1)return [];
+ const make=(name,c)=>({name,goal:+c.s,unit:'학점',url,evidence:profile.cohort+'학년도 '+profile.major+' 영역별 이수 학점표 · '+name+' '+c.s});
+ const result=[make('총학점',total[0])];
+ for(const [heading,label] of [['교양','교양'],['전공','전공']]){
+  const cap=above.find(c=>c.s==='계'&&above.some(h=>h.s===heading&&near(h,c.x,2)&&h.y>c.y&&h.y-c.y<18));
+  if(!cap)continue;
+  const values=numbers.filter(c=>near(c,cap.x,13)&&(label==='교양'||Math.abs(c.y-basic.y)<3));
+  if(values.length===1&&+values[0].s<=+total[0].s)result.push(make(label,values[0]));
+ }
+ return result;
+}
+
 export async function readHandbooks(files,profile){
  if(!files?.length||profile.historyRoute)return [];
  const pdf=await import('./pdf.min.mjs');
@@ -119,10 +146,12 @@ export async function readHandbooks(files,profile){
   try{
    const bytes=Uint8Array.from(atob(f.body),c=>c.charCodeAt(0));
    document=await pdf.getDocument({data:bytes,isEvalSupported:false,useSystemFonts:true}).promise;
+   let cohortTitle=false;
    for(let i=1;i<=Math.min(document.numPages,90);i++){
     const page=await document.getPage(i),{items}=await page.getTextContent();
     const url=f.url+'#page='+i;
-    rules.push(...admissionSummary(items,profile,url),...cohortRowRules(items,profile,url),...await allocationRules(page,items,profile,url,pdf));page.cleanup();
+    if(i===1)cohortTitle=items.map(c=>c.str.replace(/\s/g,'')).join('').includes(profile.cohort+'학년도학사과정교육과정');
+    rules.push(...areaCreditRules(items,profile,url,cohortTitle),...admissionSummary(items,profile,url),...cohortRowRules(items,profile,url),...await allocationRules(page,items,profile,url,pdf));page.cleanup();
    }
   }catch{}finally{if(document)await document.destroy()}
  }
