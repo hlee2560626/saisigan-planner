@@ -138,6 +138,10 @@ async function lookup(profile,uploadId){
 }
 const courseKey=s=>compact(s).replace(/\((전공필수|전공선택|교양필수|교양선택|[123]영역)\)$/,'');
 const category=s=>({'전기':'전공기초','전핵':'전공핵심','전심':'전공심화','교일':'일반교양','교공':'공통기초교양','교핵':'핵심교양','전선':'전공선택','전필':'전공필수','교선':'교양선택','교필':'교양필수'}[s]??s);
+function countsToward(raw,name){
+ const type=category(raw)||'';
+ return type.startsWith(name)||(name==='전공'&&['핵심전공','심화전공'].includes(type));
+}
 function history(text){
  const rows=new Map(),flags=[];
  for(const line of text.split('\n')){
@@ -145,7 +149,7 @@ function history(text){
   if(!m){if(/\s[ABCD][+0-](?:\s|$)/.test(line))flags.push('형식 미확인 과목 행');continue}
   if(/^(F|U|W|NP)$/i.test(m[3]))continue;
   const label=m[1].replace(/^(20\d\d[-.년 ]+[12](학기)?\s+)/,'');
-  const kind=label.match(/^(핵심교양[-·](?:도전|융합|소통|신뢰|창의)|교양핵심선택|공통교양|선택교양|전기|전핵|전심|교공|교핵|교일|일반교양|핵심교양|공통기초교양|전공핵심|전공심화|전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
+  const kind=label.match(/^(핵심전공|심화전공|핵심교양[-·](?:도전|융합|소통|신뢰|창의)|교양핵심선택|공통교양|선택교양|전기|전핵|전심|교공|교핵|교일|일반교양|핵심교양|공통기초교양|전공핵심|전공심화|전공기초|효원핵심교양|효원균형교양|효원창의교양|일반선택|전공필수|전공선택|교양필수|교양선택|교양|전공|전필|전선|교필|교선|일선|자유선택)\s+/)?.[1]??'';
   const body=label.slice(kind.length).trim();
   const code=body.match(/^(?:\d{4}-\d{4}|[A-Z]*\d+\.[A-Z0-9]+|[A-Z]{0,6}\d{4,})(?=\s)/i)?.[0];
   const title=body.slice(code?.length||0).trim();
@@ -213,7 +217,7 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date(),answers
   if(rule.name==='경건회')return chapel??(chapelTerms.size||null);
   if(rule.name==='균형교양 영역 수')return balance;
   if(rule.unit==='영역')return areaCount(rows);
-  return rows.reduce((n,r)=>n+(rule.name==='총학점'||category(r.category).startsWith(rule.name)?r.hours:0),rule.name==='총학점'?pools.total:rule.name==='전공'?pools.major:rule.name==='교양'?pools.general:0);
+  return rows.reduce((n,r)=>n+(rule.name==='총학점'||countsToward(r.category,rule.name)?r.hours:0),rule.name==='총학점'?pools.total:rule.name==='전공'?pools.major:rule.name==='교양'?pools.general:0);
  }
  const audit=()=>data.rules.map(rule=>{
   const amount=progress(rule);
@@ -246,7 +250,7 @@ export function makeDiscoveryPlan(profile,data,transcript,now=new Date(),answers
    let best,score=0;
    for(const r of pool){
     if(seen.has(courseKey(r.title))||load+r.hours>cap||r.slots.some(([d,k,a,b])=>slots.some(([od,ok,oa,ob])=>d===od&&(k!==ok||a<ob&&oa<b))))continue;
-    const gain=snu?remaining.reduce((v,x)=>{const rule=data.rules.find(a=>a.name===x.name);const after=rule.count([...rows,r],projectedSemesters);return v+Math.min(x.missing,Math.max(0,after-(x.amount??0)))},0):remaining.reduce((v,x)=>v+(x.title?Number(courseKey(r.title)===courseKey(x.title)):x.unit==='영역'?Number(x.name!=='균형교양 영역 수'&&areaCount([...rows,r])>areaCount(rows)):x.name==='총학점'||category(r.category).startsWith(x.name)?Math.min(x.missing,r.hours):0),0);
+    const gain=snu?remaining.reduce((v,x)=>{const rule=data.rules.find(a=>a.name===x.name);const after=rule.count([...rows,r],projectedSemesters);return v+Math.min(x.missing,Math.max(0,after-(x.amount??0)))},0):remaining.reduce((v,x)=>v+(x.title?Number(courseKey(r.title)===courseKey(x.title)):x.unit==='영역'?Number(x.name!=='균형교양 영역 수'&&areaCount([...rows,r])>areaCount(rows)):x.name==='총학점'||countsToward(r.category,x.name)?Math.min(x.missing,r.hours):0),0);
     const value=gain+(r.hours>0&&load<minimum?0.01:0);
     if(value>score){score=value;best=r}
    }
