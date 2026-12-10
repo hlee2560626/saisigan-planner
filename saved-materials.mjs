@@ -1,3 +1,4 @@
+import {latestEditions} from './catalog-editions.mjs';
 import {readHandbooks} from './handbook-reader.mjs';
 import {backend} from './backend-client.mjs';
 
@@ -42,12 +43,14 @@ export async function collect(profile){
  }
  const rows=catalog.status==='fulfilled'?catalog.value.rows||[]:[];
  const sections=new Map();
+ const current=latestEditions([...rows,...data.sections]);
+ const allowed=new Set(current.map(r=>r.source||r.url));
  for(const r of rows){
   const term=r.term?.match(/^(20\d{2})년 ([12]학기)$/);
-  if(!term||(r.department||r.major)!==profile.major||!r.section||!r.code||!r.when||r.target||r.track)continue;
+  if(!allowed.has(r.source||r.url)||!term||(r.department||r.major)!==profile.major||!r.section||!r.code||!r.when||r.target||r.track)continue;
   sections.set([r.term,r.code,r.section].join('|'),{...r,department:profile.major,year:Number(term[1]),season:term[2],url:r.source});
  }
- for(const r of data.sections)sections.set([r.year+'년 '+r.season,r.code,r.section].join('|'),r);
+ for(const r of data.sections)if(allowed.has(r.source||r.url))sections.set([r.year+'년 '+r.season,r.code,r.section].join('|'),r);
 
  const track=handbook.find(r=>r.majorTracks);
  if(track&&!profile.historyRoute){
