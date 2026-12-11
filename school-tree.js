@@ -28,7 +28,7 @@ async function loadDirectory(){
  if(directory.status==='fulfilled')for(const item of directory.value){
   const row=locations.find(r=>r[1]===item.region&&(r[2]===item.name||r[2]===item.name+' (KAIST)'));
   const entry=row??['한국 대학',item.region,item.name,item.name,item.domain,{},item.website];
-  for(const name of item.majors)if(!Object.hasOwn(entry[5],name))entry[5][name]=focusChoices(name);
+  for(const name of item.majors)if(!(entry[3]==='CAU'&&name.endsWith('대학'))&&!Object.hasOwn(entry[5],name))entry[5][name]=focusChoices(name);
   if(!row)locations.push(entry);campusInfo.set(entry,item);
  }
  if(programs.status==='fulfilled')for(const school of locations.filter(r=>r[3]==='GMU')){
@@ -63,12 +63,13 @@ function drawTree(values){
 
  const typed=el('typedMajor').value.trim();
  el('typedMajor').closest('label').hidden=treeInputs[3].value!==otherMajor;
- const name=major===otherMajor?typed:major;
+ const collegeOnly=selected?.[3]==='CAU'&&(major===otherMajor?typed:major||'').endsWith('대학');
+ const name=collegeOnly?'':major===otherMajor?typed:treeInputs[3].value;
  fillLevel(4,selected&&treeInputs[3].value&&name?[...(selected[5][major]??['연구','데이터 분석']),undecided]:[],focus);
  branch=selected&&treeInputs[3].value&&name?{school:selected,major:name,focus:focus||undecided,program:programsByName.get(name)}:null;
  window.dispatchEvent(new CustomEvent("browse-school",{detail:selected?{id:selected[3],name:selected[2],major:name||"",domain:selected[4],domestic:selected[0]==="한국 대학",korea:selected[3]==="GMU"&&selected[0]==="한국 대학"}:null}));
  const path=activePath().filter(Boolean).map(v=>v===otherMajor?(typed||v):v);
- el('treePath').textContent=path.join(' › ');
+ el('treePath').textContent=path.join(' › ')+(collegeOnly?' · 단과대학 아래의 학부·전공을 선택하세요.':'');
  el('treeNext').hidden=!branch;
  const info=campusInfo.get(selected);
  const trackMajors=supportedMajors.get(selected?.[3]);

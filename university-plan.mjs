@@ -20,11 +20,12 @@ export async function universityPlan(input,programs){
  let cohort=Number(text.match(/(?:학\s*번|입\s*학\s*(?:[연년]도|일자?|년월일)|Student\s*(?:ID|No\.?)|Admission Year|Catalog (?:Year|Term))\s*[:：#]?\s*(?:Fall\s+|Spring\s+)?(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
  const route=['편입','전과','편입·전과'].includes(input.historyRoute)?input.historyRoute:null;
  const selected=String(input.selectedCampus||'').trim(),major=String(input.selectedMajor||'').trim();
+ if((selected==='중앙대학교'||hint==='CAU')&&major.endsWith('대학'))throw Error('단과대학 아래의 실제 학부·전공을 선택하세요. 경영학전공은 경영학부(경영학전공)를 선택하면 됩니다.');
  if(selected&&major&&!hint&&input.school!=='auto'){
   if(mentionsDifferentCampus(text,selected)&&!text.replace(/\s/g,'').includes(selected.replace(/\s/g,'')))throw Error('성적표의 학교와 선택한 학교가 다릅니다.');
   const printed=text.match(/^\s*(?:주전공|학과|Major)\s*[:：]\s*(.+)$/im)?.[1]?.trim();
   const normalize=name=>name.replace(/\s/g,'').toLowerCase();
-  if(printed&&!normalize(printed).includes(normalize(major))&&!normalize(major).includes(normalize(printed)))throw Error('성적표에 표시된 전공과 선택한 전공이 다릅니다. 전공 선택을 확인하세요.');
+  if(printed&&!(selected==='중앙대학교'&&printed.endsWith('대학'))&&!normalize(printed).includes(normalize(major))&&!normalize(major).includes(normalize(printed)))throw Error('성적표에 표시된 전공과 선택한 전공이 다릅니다. 전공 선택을 확인하세요.');
   if(!cohort&&!input.confirmedYear)return {needsYear:true};
   cohort=cohort||Number(input.confirmedYear);
   text+='\n'+selected+'\n주전공: '+major;

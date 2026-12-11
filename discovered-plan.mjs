@@ -30,7 +30,7 @@ export function identifyCampus(text,selected,cohort){
  const variants=preferred?[preferred]:candidates;
  const majors=[...new Set(variants.flatMap(r=>r.majors))];
  const header=text.split('\n').filter(l=>/학과|학부|전공|^\s*(?:major|program(?: of study)?)\s*[:：]/i.test(l)&&!/복수전공|부전공|전공선택|전공필수|\bminor\b/i.test(l)).join(' ');
- const inHeader=majors.filter(n=>compact(header).includes(compact(n.replace(/\s*\(AAS\)$/,''))));
+ const inHeader=majors.filter(n=>!(variants.some(r=>r.domain==='cau.ac.kr')&&n.endsWith('대학'))&&compact(header).includes(compact(n.replace(/\s*\(AAS\)$/,''))));
  const hits=inHeader.filter(n=>!inHeader.some(o=>o!==n&&compact(o).includes(compact(n))));
  if(!hits.length){
   const explicit=text.match(/(?:^|\n)\s*(?:주전공|소속학과|학과명?|전공명?)\s*[:：]\s*([가-힣A-Za-z·ㆍ]{2,35}(?:학과|학부|전공))\s*(?=\n|$)/u);
