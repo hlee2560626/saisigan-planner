@@ -43,6 +43,18 @@ async function calculate(activation){
   if(!uploadIds.has(file))uploadIds.set(file,crypto.randomUUID());
   const result=await post('university-plan',{school:currentSchool,snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
   if(request!==version)return;
+  if(result.ocrReview){
+   const host=el('status');host.replaceChildren();
+   const label=add(host,'label','스캔 성적표에서 읽은 내용입니다. 학교·학번·과목·학점·성적을 원본과 비교하고 잘못 읽힌 글자를 고쳐주세요.');
+   const field=document.createElement('textarea');field.rows=12;field.style.width='100%';field.value=result.text;label.append(field);
+   const confirm=add(host,'button','확인한 내용으로 계산');confirm.type='button';
+   confirm.onclick=()=>{
+    if(!field.value.trim()){field.focus();return}
+    const files=new DataTransfer();files.items.add(new File([field.value],file.name.replace(/\.pdf$/i,'')+' (판독 확인).txt',{type:'text/plain'}));
+    el('kaistFile').files=files.files;calculate();
+   };
+   return;
+  }
   if(result.historyReview){window.dispatchEvent(new CustomEvent('edit-history-upload',{detail:result}));return}
   panels(result.school);
   if(typeof branch!=='undefined'&&branch){
