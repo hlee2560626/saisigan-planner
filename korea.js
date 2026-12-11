@@ -44,6 +44,13 @@ async function calculate(activation){
   if(!uploadIds.has(file))uploadIds.set(file,crypto.randomUUID());
   const result=await post('university-plan',{school:currentSchool,selectedCampus:typeof branch!=='undefined'?branch?.school[2]:null,selectedMajor:typeof branch!=='undefined'?branch?.major:null,confirmedYear:confirmedYears.get(file),confirmedMajor:confirmedMajors.get(file),snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
   if(request!==version)return;
+  if(result.needsCauRoute){
+   const host=el('status');host.replaceChildren();add(host,'p','경영학부가 주전공일 때, 다른 전공을 복수전공하고 있나요?');
+   for(const [value,label] of [['single','아니요 · 단일전공'],['double','예 · 복수전공']]){
+    const button=add(host,'button',label);button.type='button';button.onclick=()=>{snuInputs.set(file,{...snuInputs.get(file),cauRoute:value});calculate()};
+   }
+   return;
+  }
   if(result.needsMajor){
    const host=el('status');host.replaceChildren();
    add(host,'p','성적표에서 읽은 소속: '+result.printedMajor+' · 선택한 전공: '+result.major);
@@ -108,7 +115,7 @@ function render(){
  }
  el('delta').textContent=report.delta===null?'미배치 또는 미확인 요건이 있어 학기 차이 산정 보류':report.delta===0?'두 계획의 예상 졸업 학기가 같습니다.':'잔여석 기준으로 '+Math.abs(report.delta)+'학기 '+(report.delta>0?'늦어집니다.':'앞당겨집니다.');
  if(!report.scenario&&options.value.priority==='reviews')el('delta').textContent+=' 이 학교는 확인된 교수평가·난이도 자료가 없어 졸업요건으로 추천합니다.';
- const route=path.track.route==='discovery'?'공식 자료 자동 검색':path.track.route==='hanseo'?'신입학 단일전공':path.track.route==='cau'?'경영학 단일 심화':['koreatech','knou'].includes(path.track.route)?'단일전공':['advanced','csAdvanced'].includes(path.track.route)?'심화전공':path.track.route==='csMinor'?'전산학부 부전공':'미지원 이수 경로';
+ const route=path.track.route==='discovery'?'공식 자료 자동 검색':path.track.route==='hanseo'?'신입학 단일전공':path.track.route==='cau'?(report.doubleMajor?'경영학 주전공 · 복수전공':'경영학 단일 심화'):['koreatech','knou'].includes(path.track.route)?'단일전공':['advanced','csAdvanced'].includes(path.track.route)?'심화전공':path.track.route==='csMinor'?'전산학부 부전공':'미지원 이수 경로';
  el('notes').textContent=[window.historyDraft?.conditional?'편입·전과 인정 결과와 적용 교육과정을 기준으로 재확인이 필요한 계획':'',route+(path.track.assumption?' 가정 · 성적표에 이수 경로 미표기':''),!report.major||!report.cohort?'학과 또는 학번 미확인 · 표시된 지원 기준 가정':'',path.estimatedTotal?'누적 취득학점 미표기 · 판독된 학점 합계 사용':'','모든 배치 과목 통과 가정',...report.checks,report.source??(report.live?'개설 분반 조회':'개설 분반 저장본'),report.at.slice(0,10)].filter(Boolean).join(' · ');
  if(report.school==='CAU'){
   el('notes').append(' · ');const rules=add(el('notes'),'a',report.cohort+'학번 교양 기준');rules.href='https://ge.cau.ac.kr/upload/aa.pdf';rules.target='_blank';rules.rel='noopener';
@@ -363,6 +370,14 @@ function renderSnu(host,{questions,waivable,nextPlan}){
 
 function renderCatalogPlan(panel,plan,file,saved){
  const section=add(panel,'section','');
+ if(plan.nextLabel){
+  add(section,'h3',plan.nextLabel);
+  add(section,'p','2026년 1학기 공식 분반으로 미리 짠 계획입니다. 2027년 분반·시간·여석은 미확정입니다.');
+  if(plan.selected.length){
+   renderTimetable(add(section,'div',''),plan.selected,'다음 학기 예상 주간 시간표');
+   for(const row of plan.reasons)add(section,'p',row.title+' '+row.section+'분반 · '+row.hours+'학점 · '+row.reason);
+  }else add(section,'p','현재 조건으로 배치할 수 있는 분반이 없습니다.');
+ }
  const update=(patch,activation)=>{snuInputs.set(file,{...saved,closedTerm:plan.year+plan.season,...patch});calculate(activation)};
  if(plan.selected.length){
   const picker=add(section,'details','','closure-picker');
@@ -452,7 +467,7 @@ function renderCatalogPlan(panel,plan,file,saved){
   }
   const reset=add(section,'button','마감 가정 모두 해제');reset.type='button';reset.onclick=()=>update({closedSections:[]},'restore');
  }
- renderTimetable(add(section,'div',''),plan.selected,'요일별 시간표');
+ if(!plan.nextLabel)renderTimetable(add(section,'div',''),plan.selected,'요일별 시간표');
  for(const r of plan.selected){
   const p=add(section,'p',r.title+' '+r.section+' · '+(r.instructor||'교수 미정')+' · '+r.when+' · 여석 '+(r.seats??'미확인')+' ');
   if(r.seatNote)add(p,'small',r.seatNote);

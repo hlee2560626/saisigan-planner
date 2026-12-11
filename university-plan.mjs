@@ -2,7 +2,7 @@ import {readTranscriptText} from './transcript.mjs';
 import {analyzeKaist} from './kaist.mjs';
 import {knouPlan} from './knou-plan.mjs';
 import {koreaTech} from './domestic-plan.mjs';
-import {cauPlan,nonstandardCauRecord} from './cau-plan.mjs';
+import {cauPlan,cauMajorRoute,nonstandardCauRecord} from './cau-plan.mjs';
 import {hanseoPlan} from './hanseo-plan.mjs';
 import {discoverPlan,mentionsDifferentCampus,matchesOtherListedMajor} from './discovered-plan.mjs';
 const schools={HANSEO:/한서\s*대학교|Hanseo University/i,CAU:/중앙\s*대학교|Chung[ -]?Ang University/i,KNOU:/한국\s*방송\s*통신\s*대|Korea National Open University|\bKNOU\b/i,KAIST:/한국\s*과학\s*기술원|카이스트|\bKAIST\b|Korea Advanced Institute of Science/i,KOREATECH:/한국\s*기술\s*교육\s*대|코리아텍|\bKOREATECH\b|Korea University of Technology and Education/i,GMU:/조지\s*메이슨|George Mason University|\bGMU\b/i};
@@ -43,8 +43,10 @@ export async function universityPlan(input,programs){
   if(!cohort&&!input.confirmedYear)return {needsYear:true,minYear:2015,maxYear:2026};
   const year=cohort||Number(input.confirmedYear);
   if(!Number.isInteger(year)||year<2015||year>2026)throw Error('현재 중앙대 경영학부 계산 기준은 2015~2026학번입니다.');
-  if(!nonstandardCauRecord(text)){
-   try{return cauPlan(text,year,input.snuAnswers)}catch(error){
+  if(!nonstandardCauRecord(text.replace(/^\s*(?:복수|이중)\s*전공[^\n]*$/gm,''))){
+   const cauRoute=cauMajorRoute(text)||input.snuAnswers?.cauRoute;
+   if(!['single','double'].includes(cauRoute))return {needsCauRoute:true};
+   try{return cauPlan(text,year,{...input.snuAnswers,cauRoute})}catch(error){
     if(error.message.includes('과목명·학점·성적 행'))return {historyReview:true,text:'입학연도: '+year+'\n'+text};
     throw error;
    }
