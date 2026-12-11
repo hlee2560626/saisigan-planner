@@ -21,6 +21,11 @@ export async function analyzeTranscript(input){
  for(const match of text.matchAll(/^\s*(?:overall|cumulative)\s+(?:earned\s+(?:credits|hours)|(?:credits|hours)\s+earned)\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)\s*$/gim)){
   if(Number(match[1])<=300)totals.add(Number(match[1]));
  }
+ const totalsTable=/^[ \t]*Earned Hrs\s+GPA Hrs\s+Points\s+GPA[ \t]*\n((?:[ \t]*TOTAL (?:INSTITUTION|TRANSFER)[ \t]+[\d. \t]+\n)+)[ \t]*OVERALL[ \t]+(\d+(?:\.\d+)?)[ \t]+[\d.]+[ \t]+[\d.]+[ \t]+(\d(?:\.\d+)?)[ \t]*$/im.exec(text.replace(/\r/g,''));
+ if(totalsTable){
+  totals.add(Number(totalsTable[2]));
+  if(Number(totalsTable[3])<=4)gpas.add(Number(totalsTable[3]));
+ }
  let fallback='';
  for(const match of text.matchAll(/^\s*(?:overall|cumulative)\s+GPA\s*[:=]?\s*(\d(?:\.\d+)?)\s*$/gim))if(Number(match[1])<=4)gpas.add(Number(match[1]));
  for(const chunk of chunks){

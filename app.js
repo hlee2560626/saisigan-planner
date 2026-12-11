@@ -298,7 +298,8 @@ async function run(person,version,snapshotOK){
   for(const c of codes){
    let reason=person.reasons?.[c]||person.details?.[c]?.grade||(label==='미확정'?'최종 성적이 표시된 행을 특정하지 못함':'성적표 이수 상태');
    if(label==='이수'&&['C-','D','XP'].includes(person.details?.[c]?.grade))reason+=' · 학점 취득, C 이상을 요구하는 요건에는 적용되지 않음';
-   add(grades,'small',c+' · '+label+' · '+reason);
+   const hours=person.details?.[c]?.hours;
+   add(grades,'small',c+' · '+label+(hours!=null?' · '+hours+'학점':'')+' · '+reason);
   }
  }
  link(grades,'GMU 2023–24 성적 판정 기준','https://catalog.gmu.edu/archives/2023-2024/policies/academic/grading/');
