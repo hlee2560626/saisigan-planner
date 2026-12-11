@@ -361,6 +361,10 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
    catalog={year:latest.year,season:latest.season,source:rows[0].url,at:rows[0].asOf||'',rows,majorCount:rows.length,feedStatus:queried.length?'학교 편람에서 학과 조회':null};
   }
  }
+ if(!catalog?.rows?.length&&profile.domain==='cau.ac.kr'&&['경영학부','경영학부(경영학전공)'].includes(profile.major)){
+  const {cauBusinessCatalog}=await import('./cau-plan.mjs');
+  catalog=cauBusinessCatalog();
+ }
  if(catalog?.refreshOnUpload)catalog.feedStatus='공식 사이트에서 확보한 편람 · '+catalog.at+' 조회';
 
  const normalized=creditRules(data.rules);
@@ -411,7 +415,11 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
     }
     res.checks=res.checks.filter(x=>x&&!/개설표 미확인|전체 규정 확인 전/.test(x));
    }
-  }else res.checks.push('학번·전공에 적용되는 공식 졸업요건을 확인하지 못해 한 학기 계획 산정을 보류했습니다.');
+  }else{
+   res.discovery.samples=catalog.rows.map(r=>({...r,year:catalog.year,season:catalog.season,when:r.when||'시간 미공개'}));
+   res.sources.push(['공식 개설 분반',catalog.source]);
+   res.checks.push('학번·전공에 적용되는 공식 졸업요건을 확인하지 못해 한 학기 계획 산정을 보류했습니다.');
+  }
  }
  const offerings=catalog?.rows||data.sections;
  res.courseMatches=parsed.rows.map(row=>{
