@@ -10,6 +10,7 @@ async function post(path,data){
 const options=document.querySelector('plan-options');
 const termDifference=paths=>paths.open.end===null||paths.ideal.end===null?null:paths.open.end-paths.ideal.end;
 let report=null,version=0;
+const confirmedYears=new WeakMap();
 const snuInputs=new WeakMap(),uploadIds=new WeakMap();
 const activeFile=()=>document.querySelector('[name=historyMode]:checked')?.value==='edit'?window.historyDraft?.file:el('kaistFile').files[0];
 function selectDomesticPaths(result){
@@ -41,8 +42,16 @@ async function calculate(activation){
   if(file.size>8*1024*1024)throw Error('8 MB 이하 파일을 선택하세요.');
   const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
   if(!uploadIds.has(file))uploadIds.set(file,crypto.randomUUID());
-  const result=await post('university-plan',{school:currentSchool,snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
+  const result=await post('university-plan',{school:currentSchool,selectedMajor:typeof branch!=='undefined'?branch?.major:null,confirmedYear:confirmedYears.get(file),snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
   if(request!==version)return;
+  if(result.needsYear){
+   const host=el('status');host.replaceChildren();
+   const label=add(host,'label','선택한 중앙대 경영학부로 계속합니다. 성적표에서 읽지 못한 입학연도를 입력하세요.');
+   const year=document.createElement('input');year.type='number';year.required=true;year.min='2015';year.max='2026';year.placeholder='예: 2023';label.append(year);
+   const submit=add(host,'button','이 학번으로 계산');submit.type='button';
+   submit.onclick=()=>{if(year.reportValidity()){confirmedYears.set(file,year.valueAsNumber);calculate()}};
+   year.focus();return;
+  }
   if(result.ocrReview){
    const host=el('status');host.replaceChildren();
    const label=add(host,'label','스캔 성적표에서 읽은 내용입니다. 학교·학번·과목·학점·성적을 원본과 비교하고 잘못 읽힌 글자를 고쳐주세요.');
