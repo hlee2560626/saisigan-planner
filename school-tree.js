@@ -85,7 +85,8 @@ function drawTree(values){
  if(branch){
   el('treeAccount').hidden=!selected[4];el('treePortal').hidden=!selected[6];
   el('treeAccount').href='./account.html?domain='+encodeURIComponent(selected[4]);
-  el('treePortal').href=selected[6];
+  el('treePortal').href=info?.scheduleGuide||selected[6];
+  el('treePortal').textContent=info?.scheduleGuide?'공식 수강편람 안내 ↗':'학교 사이트 열기 ↗';
   const source=info?.source??(selected[1]==='인천 · 송도'&&selected[3]==='GMU'?'https://masonkorea.gmu.edu/degrees':null);
   el('campusSource').hidden=!source;if(source)el('campusSource').href=source;
   const track={'마케팅':value==='CAU'?'marketing':null,'인공지능':'ml','소프트웨어 개발':'engineer','데이터 분석':'analyst','연구':'science','바이오 연구':'science'}[focus];

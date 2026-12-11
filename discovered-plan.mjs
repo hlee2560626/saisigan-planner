@@ -12,16 +12,22 @@ const directory=await (await fetch(new URL('korean-campuses.json',import.meta.ur
 const compact=s=>s.normalize('NFKC').replace(/\s+/g,'').toUpperCase();
 const cache=new Map();
 export function identifyCampus(text,selected,cohort){
- const body=compact(text),present=directory.filter(r=>body.includes(compact(r.base||r.name)));
+ const body=compact(text);
+ const words=text.normalize('NFKC').toLowerCase().split(/[^a-z0-9가-힣]+/).join(' ');
+ const hasName=name=>(' '+words+' ').includes(' '+name.toLowerCase()+' ');
+ const present=directory.filter(r=>body.includes(compact(r.base||r.name))||
+   ((r.parentNames?.some(hasName)||(r.name===selected&&!directory.some(other=>other!==r&&other.website===r.website&&other.parentNames?.some(hasName))))&&r.campusNames?.some(n=>body.includes(compact(n)))||r.name===selected&&r.parentNames?.some(hasName)));
  const candidates=present.filter(r=>!present.some(other=>other.base!==r.base&&other.base?.includes(r.base)));
  const schools=new Set(candidates.map(r=>r.base||r.name));
+ if(!schools.size&&directory.some(r=>r.parentNames?.some(hasName)||r.campusNames?.some(n=>body.includes(compact(n)))))throw Error('성적표만으로 캠퍼스나 소속 대학을 구분하기 어렵습니다. 학교·전공 직접 선택에서 재학 중인 캠퍼스를 선택하세요. SUNY Korea는 Stony Brook과 FIT를 구분합니다.');
  if(schools.size!==1)throw Error('성적표 상단의 학교명을 하나로 확인할 수 없습니다. 학교·주전공·입학연도가 표시된 성적표를 사용하세요.');
  const preferred=candidates.find(r=>r.name===selected);
  if(selected&&selected!=='auto'&&!preferred)throw Error('선택한 대학과 성적표의 학교명이 다릅니다.');
  const variants=preferred?[preferred]:candidates;
- const majors=[...new Set(variants.flatMap(r=>r.majors))].filter(n=>body.includes(compact(n)));
- const header=text.split('\n').filter(l=>/학과|학부|전공/.test(l)&&!/복수전공|부전공|전공선택|전공필수/.test(l)).join(' ');
- const hits=majors.filter(n=>compact(header).includes(compact(n))&&!majors.some(o=>o!==n&&compact(o).includes(compact(n))));
+ const majors=[...new Set(variants.flatMap(r=>r.majors))];
+ const header=text.split('\n').filter(l=>/학과|학부|전공|^\s*(?:major|program(?: of study)?)\s*[:：]/i.test(l)&&!/복수전공|부전공|전공선택|전공필수|\bminor\b/i.test(l)).join(' ');
+ const inHeader=majors.filter(n=>compact(header).includes(compact(n.replace(/\s*\(AAS\)$/,''))));
+ const hits=inHeader.filter(n=>!inHeader.some(o=>o!==n&&compact(o).includes(compact(n))));
  if(!hits.length){
   const explicit=text.match(/(?:^|\n)\s*(?:주전공|소속학과|학과명?|전공명?)\s*[:：]\s*([가-힣A-Za-z·ㆍ]{2,35}(?:학과|학부|전공))\s*(?=\n|$)/u);
   if(explicit)hits.push(explicit[1]);
@@ -399,5 +405,7 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
    }
   }else res.checks.push('학번·전공에 적용되는 공식 졸업요건을 확인하지 못해 한 학기 계획 산정을 보류했습니다.');
  }
+ const campus=directory.find(r=>r.name===profile.school&&r.scheduleGuide);
+ if(campus)res.sources.push(['캠퍼스 공식 수강편람 안내',campus.scheduleGuide]);
  return res;
 }

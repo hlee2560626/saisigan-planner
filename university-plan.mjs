@@ -16,7 +16,7 @@ export async function universityPlan(input,programs){
  if(!input.reviewedHistory&&matches.length>1)return {historyReview:true,text};
  if(matches.length>1||hint&&matches.length&&hint!==matches[0])throw Error('성적표의 학교와 선택한 학교를 확인해 주세요.');
  const school=matches[0]??hint;
- const cohort=Number(text.match(/(?:학\s*번|입학\s*[연년]도|Student\s*(?:ID|No\.?)|Admission Year)\s*[:：#]?\s*(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
+ const cohort=Number(text.match(/(?:학\s*번|입학\s*[연년]도|Student\s*(?:ID|No\.?)|Admission Year|Catalog (?:Year|Term))\s*[:：#]?\s*(?:Fall\s+|Spring\s+)?(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
  const route=['편입','전과','편입·전과'].includes(input.historyRoute)?input.historyRoute:null;
  if(route&&school&&school!=='GMU'&&(school!=='KNOU'||route!=='편입'))return discoverPlan(text,null,cohort,route,input.snuAnswers);
  if(!school||input.school&&input.school!=='auto'&&!schools[input.school])return discoverPlan(text,input.school,cohort,route,input.snuAnswers);
