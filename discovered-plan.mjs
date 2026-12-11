@@ -11,6 +11,10 @@ import {ask} from './transcript.mjs';
 const directory=await (await fetch(new URL('korean-campuses.json',import.meta.url))).json();
 const compact=s=>s.normalize('NFKC').replace(/\s+/g,'').toUpperCase();
 const cache=new Map();
+export function matchesOtherListedMajor(school,printed,aliases){
+ const entries=directory.filter(row=>row.name===school);
+ return entries.some(row=>row.majors.some(name=>!name.endsWith('대학')&&!aliases.includes(name)&&compact(printed)===compact(name)));
+}
 export function mentionsDifferentCampus(text,school){
  const body=compact(text);
  return directory.some(row=>row.base!==school&&row.name!==school&&body.includes(compact(row.base||row.name)));

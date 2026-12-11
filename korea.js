@@ -10,7 +10,7 @@ async function post(path,data){
 const options=document.querySelector('plan-options');
 const termDifference=paths=>paths.open.end===null||paths.ideal.end===null?null:paths.open.end-paths.ideal.end;
 let report=null,version=0;
-const confirmedYears=new WeakMap();
+const confirmedYears=new WeakMap(),confirmedMajors=new WeakMap();
 const snuInputs=new WeakMap(),uploadIds=new WeakMap();
 const activeFile=()=>document.querySelector('[name=historyMode]:checked')?.value==='edit'?window.historyDraft?.file:el('kaistFile').files[0];
 function selectDomesticPaths(result){
@@ -42,8 +42,15 @@ async function calculate(activation){
   if(file.size>8*1024*1024)throw Error('8 MB 이하 파일을 선택하세요.');
   const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
   if(!uploadIds.has(file))uploadIds.set(file,crypto.randomUUID());
-  const result=await post('university-plan',{school:currentSchool,selectedCampus:typeof branch!=='undefined'?branch?.school[2]:null,selectedMajor:typeof branch!=='undefined'?branch?.major:null,confirmedYear:confirmedYears.get(file),snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
+  const result=await post('university-plan',{school:currentSchool,selectedCampus:typeof branch!=='undefined'?branch?.school[2]:null,selectedMajor:typeof branch!=='undefined'?branch?.major:null,confirmedYear:confirmedYears.get(file),confirmedMajor:confirmedMajors.get(file),snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
   if(request!==version)return;
+  if(result.needsMajor){
+   const host=el('status');host.replaceChildren();
+   add(host,'p','성적표에서 읽은 소속: '+result.printedMajor+' · 선택한 전공: '+result.major);
+   const confirm=add(host,'button','내 전공이 맞습니다 · '+result.major+'로 계속');confirm.type='button';
+   confirm.onclick=()=>{confirmedMajors.set(file,result.major);calculate()};
+   return;
+  }
   if(result.needsYear){
    const host=el('status');host.replaceChildren();
    const label=add(host,'label','선택한 학교·전공으로 계속합니다. 성적표에서 읽지 못한 입학연도를 입력하세요.');

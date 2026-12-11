@@ -4,7 +4,7 @@ import {knouPlan} from './knou-plan.mjs';
 import {koreaTech} from './domestic-plan.mjs';
 import {cauPlan} from './cau-plan.mjs';
 import {hanseoPlan} from './hanseo-plan.mjs';
-import {discoverPlan,mentionsDifferentCampus} from './discovered-plan.mjs';
+import {discoverPlan,mentionsDifferentCampus,matchesOtherListedMajor} from './discovered-plan.mjs';
 const schools={HANSEO:/한서\s*대학교|Hanseo University/i,CAU:/중앙\s*대학교|Chung[ -]?Ang University/i,KNOU:/한국\s*방송\s*통신\s*대|Korea National Open University|\bKNOU\b/i,KAIST:/한국\s*과학\s*기술원|카이스트|\bKAIST\b|Korea Advanced Institute of Science/i,KOREATECH:/한국\s*기술\s*교육\s*대|코리아텍|\bKOREATECH\b|Korea University of Technology and Education/i,GMU:/조지\s*메이슨|George Mason University|\bGMU\b/i};
 export async function universityPlan(input,programs){
  let text=(await readTranscriptText(input)).normalize('NFKC');
@@ -31,8 +31,12 @@ export async function universityPlan(input,programs){
   text+='\n'+selected+'\n주전공: '+major;
  }
  if(hint==='CAU'&&['경영학부','경영학부(경영학전공)'].includes(input.selectedMajor)&&!route){
-  const header=text.match(/^\s*(?:주전공|학과|전공)\s*[:：]\s*(.+)$/m)?.[1];
-  if(header&&/(?:학과|학부|전공)/.test(header)&&!header.replace(/\s/g,'').includes('경영학'))throw Error('성적표의 전공 표기와 선택한 경영학부가 다릅니다. 학교·전공 선택을 확인하세요.');
+  const header=text.match(/^[ \t]*(?:주전공|학과(?:[·/]전공)?|전공)[ \t]*[:：][ \t]*([^\r\n]+)/m)?.[1]?.trim();
+  if(header){
+   const name=header.replace(/\s/g,'').replace(/^경영경제대학/,'').replace(/^[·/():-]+|[·/():-]+$/g,'');
+   if(matchesOtherListedMajor('중앙대학교',header.replace(/경영\s*경제\s*대학/g,'').trim(),['경영학부','경영학부(경영학전공)'])||/글로벌금융전공|지식경영학부/.test(name))throw Error('성적표의 학과·전공이 '+header+'로 표시됩니다. 해당 전공을 선택하거나 판독 내용을 확인하세요.');
+   if(name&&!/^(?:경영학부|경영학전공|경영학과|경영학부[(/·-]?경영학전공)$/.test(name)&&input.confirmedMajor!==major)return {needsMajor:true,printedMajor:header,major};
+  }
   if(!matches.length&&mentionsDifferentCampus(text,'중앙대학교'))throw Error('성적표에 다른 대학명이 있습니다. 선택한 학교를 확인하세요.');
   text+='\n중앙대학교\n주전공: '+input.selectedMajor;
   if(!cohort&&!input.confirmedYear)return {needsYear:true,minYear:2015,maxYear:2026};
