@@ -17,14 +17,24 @@ export async function universityPlan(input,programs){
  if(!input.reviewedHistory&&matches.length>1)return {historyReview:true,text};
  if(matches.length>1||hint&&matches.length&&hint!==matches[0])throw Error('성적표의 학교와 선택한 학교를 확인해 주세요.');
  const school=matches[0]??hint;
- const cohort=Number(text.match(/(?:학\s*번|입\s*학\s*(?:[연년]도|일자?|년월일)|Student\s*(?:ID|No\.?)|Admission Year|Catalog (?:Year|Term))\s*[:：#]?\s*(?:Fall\s+|Spring\s+)?(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
+ let cohort=Number(text.match(/(?:학\s*번|입\s*학\s*(?:[연년]도|일자?|년월일)|Student\s*(?:ID|No\.?)|Admission Year|Catalog (?:Year|Term))\s*[:：#]?\s*(?:Fall\s+|Spring\s+)?(20\d{2})/i)?.[1]??text.match(/(20\d{2})\s*학번/)?.[1])||null;
  const route=['편입','전과','편입·전과'].includes(input.historyRoute)?input.historyRoute:null;
+ const selected=String(input.selectedCampus||'').trim(),major=String(input.selectedMajor||'').trim();
+ if(selected&&major&&!hint&&input.school!=='auto'){
+  if(mentionsDifferentCampus(text,selected)&&!text.replace(/\s/g,'').includes(selected.replace(/\s/g,'')))throw Error('성적표의 학교와 선택한 학교가 다릅니다.');
+  const printed=text.match(/^\s*(?:주전공|학과|Major)\s*[:：]\s*(.+)$/im)?.[1]?.trim();
+  const normalize=name=>name.replace(/\s/g,'').toLowerCase();
+  if(printed&&!normalize(printed).includes(normalize(major))&&!normalize(major).includes(normalize(printed)))throw Error('성적표에 표시된 전공과 선택한 전공이 다릅니다. 전공 선택을 확인하세요.');
+  if(!cohort&&!input.confirmedYear)return {needsYear:true};
+  cohort=cohort||Number(input.confirmedYear);
+  text+='\n'+selected+'\n주전공: '+major;
+ }
  if(hint==='CAU'&&['경영학부','경영학부(경영학전공)'].includes(input.selectedMajor)&&!route){
   const header=text.match(/^\s*(?:주전공|학과|전공)\s*[:：]\s*(.+)$/m)?.[1];
   if(header&&/(?:학과|학부|전공)/.test(header)&&!header.replace(/\s/g,'').includes('경영학'))throw Error('성적표의 전공 표기와 선택한 경영학부가 다릅니다. 학교·전공 선택을 확인하세요.');
   if(!matches.length&&mentionsDifferentCampus(text,'중앙대학교'))throw Error('성적표에 다른 대학명이 있습니다. 선택한 학교를 확인하세요.');
   text+='\n중앙대학교\n주전공: '+input.selectedMajor;
-  if(!cohort&&!input.confirmedYear)return {needsYear:true};
+  if(!cohort&&!input.confirmedYear)return {needsYear:true,minYear:2015,maxYear:2026};
   const year=cohort||Number(input.confirmedYear);
   if(!Number.isInteger(year)||year<2015||year>2026)throw Error('현재 중앙대 경영학부 계산 기준은 2015~2026학번입니다.');
   if(!/글로벌\s*금융|지식경영|편입학|복수전공\s*[:：]\s*[가-힣]+학/.test(text)){

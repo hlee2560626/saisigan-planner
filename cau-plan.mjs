@@ -109,7 +109,7 @@ function records(text){
   if(code&&codes.has(code[1])&&key(known.title)!==key(title)){unclear.push(title+' (학수번호와 과목명 불일치)');continue}
   const grade=m[3].toUpperCase(),pending=['IP','수강중'].includes(grade);
   if(['F','W','U','NP'].includes(grade))continue;
-  const row={title:known?.title??title,hours:Number(m[2]),category:category||known?.category||'',area:core?'핵심-'+core[1]:known?.area||category,pending};
+  const row={grade,matchedCode:known?.code,title:known?.title??title,hours:Number(m[2]),category:category||known?.category||'',area:core?'핵심-'+core[1]:known?.area||category,pending};
   if(row.hours>0&&(!rows.has(key(row.title))||!pending))rows.set(key(row.title),row);
  }
  return {rows:[...rows.values()],unclear};
@@ -200,5 +200,6 @@ export function cauPlan(text,cohort,answers={}){
  function amounts(items){if(!audits.has(items))audits.set(items,audit(items,Math.max(0,diff),cohort));return audits.get(items)}
  const rules=reviews.ideal.starting.map((r,i)=>({...r,count:items=>amounts(items)[i].amount}));
  const catalogPlan=catalogComparison({catalog,rules,history:rows,flags:unclear,answers,times,creditLimit:19,verify:'졸업시험·영어 인증·평점·수강 자격'});
- return {catalogPlan,school:'CAU',major:'경영학부',cohort,unclear,at:'2026-12-01',checks:[cohort+'학번 경영학 단일 심화 · 입학연도별 교양 이수기준 적용', '졸업시험·영어 인증·평점 2.0·대체인정은 학교 졸업사정에서 확인','정규학기는 2026년 동일 학기 분반을 이용한 예상 배치'],source:'경영학부 공식 수업시간표 · 잔여석 미공개',paths:reviews,variants:{reviews,marketing:marketingPlan},delta:null};
+ const courseMatches=rows.filter(r=>r.grade).map(r=>({title:r.title,hours:r.hours,grade:r.grade,code:r.matchedCode}));
+ return {catalogPlan,courseMatches,school:'CAU',major:'경영학부',cohort,unclear,at:'2026-12-01',checks:[cohort+'학번 경영학 단일 심화 · 입학연도별 교양 이수기준 적용', '졸업시험·영어 인증·평점 2.0·대체인정은 학교 졸업사정에서 확인','정규학기는 2026년 동일 학기 분반을 이용한 예상 배치'],source:'경영학부 공식 수업시간표 · 잔여석 미공개',paths:reviews,variants:{reviews,marketing:marketingPlan},delta:null};
 }

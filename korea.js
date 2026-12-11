@@ -42,12 +42,12 @@ async function calculate(activation){
   if(file.size>8*1024*1024)throw Error('8 MB 이하 파일을 선택하세요.');
   const content=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file)});
   if(!uploadIds.has(file))uploadIds.set(file,crypto.randomUUID());
-  const result=await post('university-plan',{school:currentSchool,selectedMajor:typeof branch!=='undefined'?branch?.major:null,confirmedYear:confirmedYears.get(file),snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
+  const result=await post('university-plan',{school:currentSchool,selectedCampus:typeof branch!=='undefined'?branch?.school[2]:null,selectedMajor:typeof branch!=='undefined'?branch?.major:null,confirmedYear:confirmedYears.get(file),snuAnswers:{...snuInputs.get(file),uploadId:uploadIds.get(file)},content,kind:/\.txt$/i.test(file.name)?'text':'pdf',track:el('track').value,preference:options.value,reviewedHistory:editing,historyRoute:editing?window.historyDraft?.route:null});
   if(request!==version)return;
   if(result.needsYear){
    const host=el('status');host.replaceChildren();
-   const label=add(host,'label','선택한 중앙대 경영학부로 계속합니다. 성적표에서 읽지 못한 입학연도를 입력하세요.');
-   const year=document.createElement('input');year.type='number';year.required=true;year.min='2015';year.max='2026';year.placeholder='예: 2023';label.append(year);
+   const label=add(host,'label','선택한 학교·전공으로 계속합니다. 성적표에서 읽지 못한 입학연도를 입력하세요.');
+   const year=document.createElement('input');year.type='number';year.required=true;year.min=String(result.minYear||1900);year.max=String(result.maxYear||new Date().getFullYear()+1);year.placeholder='예: 2023';label.append(year);
    const submit=add(host,'button','이 학번으로 계산');submit.type='button';
    submit.onclick=()=>{if(year.reportValidity()){confirmedYears.set(file,year.valueAsNumber);calculate()}};
    year.focus();return;
@@ -116,6 +116,11 @@ function render(){
  }
  for(const [title,url] of report.sources??[]){el('notes').append(' · ');const a=add(el('notes'),'a',title);a.href=url;a.target='_blank';a.rel='noopener'}
  const host=el('terms');host.replaceChildren();
+ if(report.courseMatches?.length){
+  const group=add(host,'details','');
+  add(group,'summary','성적표 과목 대조 · '+report.major);
+  for(const row of report.courseMatches)add(group,'p',row.title+' · '+row.hours+'학점 · '+row.grade+' · '+(row.code?'편람 과목번호 '+row.code:'편람 일치 미확인'));
+ }
  if(report.discovery){
   const d=report.discovery;
   add(host,'p','학번별 졸업요건 · '+(d.ruleCount?d.ruleCount+'개 확인':'공식 기준 미확인'));

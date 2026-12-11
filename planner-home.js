@@ -9,7 +9,7 @@
   by('planPage').hidden=browsing;by('coursesPage').hidden=!browsing;
   for(const a of links){if(a.hash===(browsing?'#courses':'#plan'))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
   by('homeHeading').textContent=browsing?'강좌 둘러보기':'수강 계획 짜기';
-  by('homeLead').textContent=browsing?'학교를 고르면 개설 강좌와 공개된 수강평을 볼 수 있어요.':'성적표를 올리거나 들은 과목을 직접 입력하면 남은 졸업요건과 시간표를 확인할 수 있어요.';
+  by('homeLead').textContent=browsing?'학교를 고르면 개설 강좌와 공개된 수강평을 볼 수 있어요.':'학교와 전공을 고른 뒤 성적표를 올려 주세요. 선택한 전공 기준으로 이수 과목과 남은 졸업요건을 확인합니다.';
   if(focus)by('homeHeading').focus({preventScroll:true});
  }
  function choose(row){
@@ -36,7 +36,7 @@
  window.addEventListener('school-directory-ready',render);
  window.addEventListener('hashchange',()=>show(['#plan','#courses',''].includes(location.hash)));
  window.addEventListener('show-course-page',e=>{location.hash='courses';picked=input.value=e.detail;render();feedback.textContent=picked+' 선택됨';show()});
- by('autoSchool').addEventListener('click',()=>{by('schoolSetup').open=false});
+
  if(treeInputs[0].value)by('schoolSetup').open=true;
  // The directory loads asynchronously and can restore a partly selected school.
  window.addEventListener('school-directory-ready',()=>{if(treeInputs[0].value)by('schoolSetup').open=true});

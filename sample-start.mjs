@@ -15,6 +15,11 @@ if (start && input) {
       if (!response.ok) throw new Error();
       const file = new File([await response.blob()], label, { type: 'text/plain' });
       if (input.files[0] !== previous) return;
+      if(!programsReady)await new Promise(resolve=>window.addEventListener('school-directory-ready',resolve,{once:true}));
+      const path=['한국 대학','서울',videoExample?'연세대학교':'서울대학교',videoExample?'사학과':'경영학과'];
+      document.querySelector('#schoolKinds input[value=all]').checked=true;
+      for(const [index,value] of path.entries()){treeInputs[index].value=value;changeTree(index)}
+      document.querySelector('[name=historyMode][value=file]').click();
       const transfer = new DataTransfer();
       transfer.items.add(file);
       input.files = transfer.files;

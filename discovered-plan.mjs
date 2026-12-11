@@ -409,6 +409,11 @@ export async function discoverPlan(text,selected,cohort,historyRoute,answers={})
    }
   }else res.checks.push('학번·전공에 적용되는 공식 졸업요건을 확인하지 못해 한 학기 계획 산정을 보류했습니다.');
  }
+ const offerings=catalog?.rows||data.sections;
+ res.courseMatches=parsed.rows.map(row=>{
+  const codes=new Set(offerings.filter(r=>r.title&&courseKey(r.title)===courseKey(row.title)&&(!row.code||row.code===r.code)).map(r=>r.code).filter(Boolean));
+  return {title:row.title,hours:row.hours,grade:row.grade,code:codes.size===1?[...codes][0]:null};
+ });
  const campus=directory.find(r=>r.name===profile.school&&r.scheduleGuide);
  if(campus)res.sources.push(['캠퍼스 공식 수강편람 안내',campus.scheduleGuide]);
  return res;

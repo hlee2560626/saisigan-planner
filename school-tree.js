@@ -79,8 +79,8 @@ function drawTree(values){
  if(currentSchool!==value||el('school').value!==value){el('school').value=value;el('school').dispatchEvent(new Event('change'))}
  configureCau(value==='CAU');
  el('uploadHint').textContent=branch?branch.school[2]+' · '+branch.major+' 기준으로 성적표를 확인합니다.':'성적표에서 학교·전공·학번을 읽어 수강 계획을 계산합니다.';
- el('kaistWorkspace').hidden=!supported.includes(value)&&!discover;
- el('generalWorkspace').hidden=supported.includes(value)||discover;
+ el('kaistWorkspace').hidden=!branch||(!supported.includes(value)&&!discover);
+ el('generalWorkspace').hidden=!branch||supported.includes(value)||discover;
  el('genericImport').hidden=!branch||supported.includes(value)||discover;
  if(branch){
   el('treeAccount').hidden=!selected[4];el('treePortal').hidden=!selected[6];
@@ -103,6 +103,7 @@ function changeTree(i){
  const values=activePath().slice(0,i+1);
  if(i<3)el('typedMajor').value='';
  if(i!==4){
+ window.historyDraft=null;
  el('scenarioHost').planSubscription?.abort();el('scenarioHost').replaceChildren();el('kaistFile').value='';el('genericFile').value='';el('genericRows').replaceChildren();el('report').hidden=true;report=null;version++;
  el('status').textContent='';el('gmuFrame').replaceChildren();el('fileName').hidden=true;el('fileName').textContent='선택한 파일 없음';options.hidden=false;
  }
@@ -113,7 +114,7 @@ function changeTree(i){
 el('schoolKinds').onchange=()=>changeTree(0);
 treeInputs.forEach((s,i)=>s.onchange=()=>changeTree(i));
 el('typedMajor').oninput=()=>changeTree(3);
-el('autoSchool').onclick=()=>{treeInputs[0].value='';changeTree(0);document.querySelector('[name=historyMode][value=file]').click();el('kaistFile').focus()};
+
 el('treeUpload').onclick=()=>{
  if(el('kaistWorkspace').hidden){el('genericFile').click();return}
  document.querySelector('[name=historyMode][value=file]').click();
