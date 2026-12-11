@@ -2,7 +2,7 @@
 const business=['마케팅','재무·회계','경영전략','데이터 분석'], computing=['인공지능','소프트웨어 개발','데이터 분석'], bio=['바이오 연구','인공지능','데이터 분석'];
 const locations=[
  ['한국 대학','충남','한서대학교','HANSEO','hanseo.ac.kr',Object.fromEntries('항공관광학과 항공외국어학과 호텔카지노관광학과 항공기계공학과 항공전자공학과 항공AI소프트웨어학과 AI로보틱스학과 AI모빌리티학과 미디어문예창작학과 영화영상학과 영상애니메이션학과 공간디자인학과 시각디자인학과 문화유산보존학과 항공정비학과'.split(' ').map(n=>[n,focusChoices(n)])),'https://portal.hanseo.ac.kr/'],
- ['한국 대학','서울','중앙대학교','CAU','cau.ac.kr',{'경영학부':business,'경영학부(경영학전공)':business},'https://mportal.cau.ac.kr/'],
+ ['한국 대학','서울','중앙대학교','CAU','cau.ac.kr',{'경영학부':business},'https://mportal.cau.ac.kr/'],
  ...[['서울대학교','snu.ac.kr'],['연세대학교','yonsei.ac.kr'],['고려대학교','korea.ac.kr'],['세종대학교','sejong.ac.kr']].map(([n,d])=>['한국 대학','서울',n,n,d,{},'https://www.'+d+'/']),
  ['한국 대학','대전','한국과학기술원 (KAIST)','KAIST','kaist.ac.kr',{'바이오및뇌공학과':bio,'전산학부':computing},'https://portal.kaist.ac.kr/'],
  ['한국 대학','충남 · 천안','한국기술교육대학교','KOREATECH','koreatech.ac.kr',{'컴퓨터공학':computing,'융합경영':business,'데이터경영':business},'https://www.koreatech.ac.kr/'],
@@ -22,13 +22,16 @@ function focusChoices(major){
  if(/바이오|생명|Biotech|Environmental|Food Tech/i.test(major))return bio;
  return ['연구','데이터 분석'];
 }
+function majorChoice(school,name){
+ return school==='중앙대학교'&&name?.replace(/\s/g,'')==='경영학부(경영학전공)'?'경영학부':name;
+}
 async function loadDirectory(){
  const load=async url=>{const r=await fetch(url);if(!r.ok)throw Error();return r.json()};
  const [directory,programs]=await Promise.allSettled([load('./korean-campuses.json'),load('./programs.json')]);
  if(directory.status==='fulfilled')for(const item of directory.value){
   const row=locations.find(r=>r[1]===item.region&&(r[2]===item.name||r[2]===item.name+' (KAIST)'));
   const entry=row??['한국 대학',item.region,item.name,item.name,item.domain,{},item.website];
-  for(const name of item.majors)if(!(entry[3]==='CAU'&&name.endsWith('대학'))&&!Object.hasOwn(entry[5],name))entry[5][name]=focusChoices(name);
+  for(const name of item.majors.map(n=>majorChoice(item.name,n)))if(!(entry[3]==='CAU'&&name.endsWith('대학'))&&!Object.hasOwn(entry[5],name))entry[5][name]=focusChoices(name);
   if(!row)locations.push(entry);campusInfo.set(entry,item);
  }
  if(programs.status==='fulfilled')for(const school of locations.filter(r=>r[3]==='GMU')){
@@ -50,7 +53,8 @@ function fillLevel(i,list,value=''){
  s.disabled=!list.length;s.closest('label').hidden=i>0&&!list.length;
 }
 function drawTree(values){
- const [zone,region,school,major,focus]=values;
+ const [zone,region,school,savedMajor,focus]=values;
+ const major=majorChoice(school,savedMajor);
  fillLevel(0,['한국 대학','해외 대학'],zone);
  el('schoolKinds').hidden=zone!=='한국 대학';
  const kind=el('schoolKinds').querySelector(':checked')?.value??'all';
@@ -64,7 +68,7 @@ function drawTree(values){
  const typed=el('typedMajor').value.trim();
  el('typedMajor').closest('label').hidden=treeInputs[3].value!==otherMajor;
  const collegeOnly=selected?.[3]==='CAU'&&(major===otherMajor?typed:major||'').endsWith('대학');
- const name=collegeOnly?'':major===otherMajor?typed:treeInputs[3].value;
+ const name=collegeOnly?'':major===otherMajor?majorChoice(school,typed):treeInputs[3].value;
  fillLevel(4,selected&&treeInputs[3].value&&name?[...(selected[5][major]??['연구','데이터 분석']),undecided]:[],focus);
  branch=selected&&treeInputs[3].value&&name?{school:selected,major:name,focus:focus||undecided,program:programsByName.get(name)}:null;
  window.dispatchEvent(new CustomEvent("browse-school",{detail:selected?{id:selected[3],name:selected[2],major:name||"",domain:selected[4],domestic:selected[0]==="한국 대학",korea:selected[3]==="GMU"&&selected[0]==="한국 대학"}:null}));
